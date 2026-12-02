@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>FakeLens</title>
+    <link rel="stylesheet" href="popup.css">
+    <script src="dist/popup.js" defer></script>
+  </head>
+  <body>
+    <main>
+      <h1>FakeLens</h1>
+      <p class="notice">Asistencia experimental; el resultado no confirma la verdad. Verifica con fuentes independientes.</p>
+      <form id="analysis-form">
+        <label for="claim">Afirmación para analizar</label>
+        <textarea id="claim" name="claim" maxlength="2000" rows="6" required></textarea>
+        <p class="hint">Puedes pegar el texto o capturar el tweet visible en X.</p>
+        <button id="capture" type="button">Capturar tweet visible</button>
+        <button id="analyze" type="submit">Anal<zizar texto</button>
+      </form>
+      <section id="result" aria-live="polite" aria-busy="false" hidden></section>
+    </main>
+  </body>
+</html>

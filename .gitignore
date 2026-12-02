@@ -1,0 +1,44 @@
+# Entornos virtuales de Python
+.venv/
+backend/.venv/
+venv/
+env/
+
+# Cachés y archivos generados por Python/pytest
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Variables de entorno y secretos locales
+.env
+.env.*
+!.env.example
+
+# Dependencias y archivos generados del frontend TypeScript
+extension/node_modules/
+extension/dist/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Logs y archivos temporales
+*.log
+*.tmp
+*.temp
+
+# Archivos del sistema y del editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+

@@ -1,0 +1,9 @@
+{"claim":"El agua se congela a 0 grados Celsius al nivel del mar.","label":"supported"}
+{"claim":"La Tierra orbita alrededor del Sol.","label":"supported"}
+{"claim":"La luz del Sol tarda aproximadamente ocho minutos en llegar a la Tierra.","label":"supported"}
+{"claim":"Beber lejía cura cualquier infección respiratoria.","label":"refuted_misleading"}
+{"claim":"La Luna emite luz propia como una estrella.","label":"refuted_misleading"}
+{"claim":"Una cadena reenviada garantiza que una noticia sea verdadera.","label":"refuted_misleading"}
+{"claim":"Mañana todas las personas tendrán exactamente el mismo sueño.","label":"insufficient"}
+{"claim":"Este alimento mejora la energía de todas las personas de forma inmediata.","label":"insufficient"}
+{"claim":"Una publicación anónima demuestra por sí sola lo ocurrido.","label":"insufficient"}

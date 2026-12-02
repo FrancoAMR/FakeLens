@@ -1,0 +1,75 @@
+import json
+import os
+from pathlib import Path
+from uuid import uuid4
+
+from fastapi import FastAPI, HTTPException
+import httpx
+
+from app.baseline import Predictor, load_baseline
+from app.groq_client import GroqAnalyzer
+from app.schemas import AnalyzeRequest, AnalyzeResponse
+
+
+DEFAULT_MODEL_PATH = Path(__file__).resolve().parents[1] / "artifacts" / "isot-text-baseline.joblib"
+MODEL_PATH = Path(os.environ.get("FAKELENS_MODEL_PATH", DEFAULT_MODEL_PATH))
+predictor: Predictor | None = load_baseline(MODEL_PATH)
+groq_analyzer = GroqAnalyzer.from_env(Path(__file__).resolve().parents[1] / ".env")
+
+app = FastAPI(
+    title="FakeLens API",
+    description="Prototipo de análisis textual para apoyar la verificación humana.",
+    version="0.1.0",
+)
+
+
+@app.get("/healthz")
+def health() -> dict[str, bool | str]:
+    return {
+        "status": "ok",
+        "model_ready": groq_analyzer is not None or predictor is not None,
+    }
+
+
+@app.post("/v1/analyze", response_model=AnalyzeResponse)
+def analyze(request: AnalyzeRequest) -> AnalyzeResponse:
+    if groq_analyzer is None and predictor is None:
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                "No hay un modelo entrenado configurado. Entrena la línea base con "
+                "datos autorizados antes de solicitar análisis."
+            ),
+        )
+
+    if groq_analyzer is not None:
+        try:
+            label, score, explanation = groq_analyzer.analyze(request.claim)
+        except (httpx.HTTPError, KeyError, TypeError, ValueError, json.JSONDecodeError) as error:
+            raise HTTPException(status_code=502, detail=f"No se pudo consultar Groq: {error}") from error
+        model_name = f"groq/{groq_analyzer.model}"
+        limitations = [
+            "La puntuación es una valoración del modelo y no una probabilidad objetiva de verdad.",
+            "La respuesta fue generada por una API externa y no incluye evidencias verificadas.",
+            "El resultado no sustituye la verificación humana.",
+        ]
+        evidence = []
+    else:
+        label, score = predictor.predict(request.claim)  # type: ignore[union-attr]
+        model_name = "tfidf-logistic-baseline"
+        explanation = None
+        evidence = []
+        limitations = [
+            "La puntuación no está calibrada y no representa una probabilidad objetiva de verdad.",
+            "Esta línea base clasifica texto y no recupera ni contrasta evidencias.",
+            "El resultado no sustituye la verificación humana.",
+        ]
+    return AnalyzeResponse(
+        request_id=uuid4(),
+        model=model_name,
+        label=label,
+        score=score,
+        explanation=explanation,
+        evidence=evidence,
+        limitations=limitations,
+    )

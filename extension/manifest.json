@@ -1,0 +1,19 @@
+{
+  "manifest_version": 3,
+  "name": "FakeLens",
+  "version": "0.1.0",
+  "description": "Prototipo de apoyo a la verificación humana de afirmaciones.",
+  "action": {
+    "default_title": "Analizar afirmación",
+    "default_popup": "popup.html"
+  },
+  "permissions": ["activeTab", "scripting"],
+  "host_permissions": [
+    "http://127.0.0.1:8000/*",
+    "https://x.com/*",
+    "https://twitter.com/*"
+  ],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'self'"
+  }
+}
