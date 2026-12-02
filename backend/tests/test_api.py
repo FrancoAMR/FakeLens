@@ -85,3 +85,15 @@ def test_groq_error_does_not_expose_internal_details(monkeypatch) -> None:
     response = request("POST", "/v1/analyze", json={"claim": "Una afirmación"})
     assert response.status_code == 502
     assert "detalle sensible" not in response.text
+
+
+def test_groq_rate_limit_is_forwarded(monkeypatch) -> None:
+    from app.groq_client import RateLimitError
+    class FakeGroq:
+        def analyze(self, claim):
+            raise RateLimitError(127)
+    monkeypatch.setattr(main, "groq_analyzer", FakeGroq())
+    result = request("POST", "/v1/analyze", json={"claim": "Una afirmación"})
+    assert result.status_code == 429
+    assert result.headers["retry-after"] == "127"
+    assert result.json()["detail"]["retry_after_seconds"] == 127

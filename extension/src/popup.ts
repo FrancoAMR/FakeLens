@@ -2,7 +2,7 @@ type AnalysisLabel = "supported" | "refuted_misleading" | "insufficient";
 type Mode = "compact" | "expanded";
 type Theme = "dark" | "light" | "system";
 type Connection = "checking" | "ready" | "unavailable" | "offline";
-interface AnalysisResponse { request_id: string; model: string; label: AnalysisLabel; score: number; score_calibrated: boolean; explanation: string | null; evidence: string[]; limitations: string[] }
+interface AnalysisResponse { request_id: string; model: string; label: AnalysisLabel; score: number | null; score_calibrated: boolean; explanation: string | null; evidence: string[]; limitations: string[] }
 declare const chrome: {
   tabs: { query(info: { active: boolean; lastFocusedWindow: boolean }): Promise<Array<{ id?: number }>> };
   scripting: { executeScript<T>(details: { target: { tabId: number }; func: () => T }): Promise<Array<{ result?: T }>> };
@@ -26,12 +26,17 @@ function setMode(mode: Mode): void {
   if (mode === "compact") setSettings(false);
   button.focus();
 }
-function setSettings(show: boolean): void {
-  state.settings = show; $("settings-view").hidden = !show; $("analysis-view").hidden = show;
-  $("tab-analysis").classList.toggle("active", !show); $("tab-settings").classList.toggle("active", show);
-  $("tab-analysis").toggleAttribute("aria-current", !show); $("tab-settings").toggleAttribute("aria-current", show);
-  if (show) $("tab-settings").setAttribute("aria-current", "page"); else $("tab-analysis").setAttribute("aria-current", "page");
+type View = "analysis" | "history" | "settings";
+function setView(view: View): void {
+  state.settings = view === "settings";
+  for (const name of ["analysis", "history", "settings"] as const) {
+    $(name + "-view").hidden = view !== name;
+    const tab = $("tab-" + name); tab.classList.toggle("active", view === name);
+    if (view === name) tab.setAttribute("aria-current", "page"); else tab.removeAttribute("aria-current");
+  }
+  if (view === "history") renderHistory();
 }
+function setSettings(show: boolean): void { setView(show ? "settings" : "analysis"); }
 function setTheme(theme: Theme): void {
   state.theme = theme; $<HTMLSelectElement>("theme").value = theme;
   document.body.dataset.theme = theme === "system" ? (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark") : theme;
@@ -60,8 +65,47 @@ function isStringArray(value: unknown): value is string[] { return Array.isArray
 function parseAnalysisResponse(value: unknown): AnalysisResponse {
   if (!isRecord(value)) throw new Error("El servicio devolvió una respuesta incompatible con el contrato de análisis.");
   const { request_id, model, label, score, score_calibrated, explanation, evidence, limitations } = value;
-  if (typeof request_id !== "string" || typeof model !== "string" || (label !== "supported" && label !== "refuted_misleading" && label !== "insufficient") || typeof score !== "number" || !Number.isFinite(score) || score < 0 || score > 1 || typeof score_calibrated !== "boolean" || (explanation !== null && typeof explanation !== "string") || !isStringArray(evidence) || !isStringArray(limitations)) throw new Error("El servicio devolvió una respuesta incompatible con el contrato de análisis.");
+  if (typeof request_id !== "string" || typeof model !== "string" || (label !== "supported" && label !== "refuted_misleading" && label !== "insufficient") || (score !== null && (typeof score !== "number" || !Number.isFinite(score) || score < 0 || score > 1)) || typeof score_calibrated !== "boolean" || (explanation !== null && typeof explanation !== "string") || !isStringArray(evidence) || !isStringArray(limitations)) throw new Error("El servicio devolvió una respuesta incompatible con el contrato de análisis.");
   return { request_id, model, label, score, score_calibrated, explanation, evidence, limitations };
+}
+interface HistoryEntry { claim: string; result: AnalysisResponse; duration: number; date: string }
+const historyKey = "fakelens-analysis-history-v1";
+const historyLimit = 50;
+let historyEntries: HistoryEntry[] = [];
+function loadHistory(): void {
+  try {
+    const raw: unknown = JSON.parse(localStorage.getItem(historyKey) || "[]");
+    if (!Array.isArray(raw)) return;
+    historyEntries = raw.slice(0, historyLimit).flatMap((entry: unknown) => {
+      if (!isRecord(entry) || typeof entry.claim !== "string" || entry.claim.length > 2000 || typeof entry.duration !== "number" || !Number.isFinite(entry.duration) || entry.duration < 0 || typeof entry.date !== "string" || !Number.isFinite(Date.parse(entry.date))) return [];
+      try { return [{ claim: entry.claim, result: parseAnalysisResponse(entry.result), duration: entry.duration, date: entry.date }]; } catch { return []; }
+    });
+  } catch { historyEntries = []; }
+}
+function persistHistory(): boolean {
+  try { localStorage.setItem(historyKey, JSON.stringify(historyEntries)); return true; }
+  catch { toast("No se pudo guardar el historial en este navegador."); return false; }
+}
+function saveAnalysis(): void {
+  if (!state.result || !state.date) return;
+  historyEntries.unshift({ claim: state.analyzedClaim, result: state.result, duration: state.duration, date: state.date.toISOString() });
+  historyEntries = historyEntries.slice(0, historyLimit); persistHistory();
+}
+function openHistoryEntry(entry: HistoryEntry): void {
+  state.result = entry.result; state.analyzedClaim = entry.claim; state.duration = entry.duration; state.date = new Date(entry.date);
+  claim.value = entry.claim; updateCount(); clearError(); $("analysis-form").hidden = true;
+  renderResult(entry.result); setView("analysis");
+}
+function renderHistory(): void {
+  const list = $("history-list"); $("history-empty").hidden = historyEntries.length > 0;
+  $<HTMLButtonElement>("clear-history").disabled = historyEntries.length === 0;
+  list.replaceChildren(...historyEntries.map((entry) => {
+    const button = document.createElement("button"); button.type = "button"; button.className = "history-item";
+    const title = document.createElement("span"); title.className = "history-claim"; title.textContent = entry.claim;
+    const meta = document.createElement("span"); meta.className = "history-meta";
+    meta.textContent = new Date(entry.date).toLocaleString() + " · " + labels[entry.result.label];
+    button.append(title, meta); button.addEventListener("click", () => { openHistoryEntry(entry); $("tab-analysis").focus(); }); return button;
+  }));
 }
 function engineInfo(model: string): { engine: string; short: string; score: string } {
   if (model.toLowerCase().startsWith("groq/")) return { engine: "Groq", short: "Groq · Análisis textual", score: "Estimación orientativa del modelo" };
@@ -85,8 +129,8 @@ function renderEvidence(items: string[]): void {
   }));
 }
 function renderResult(result: AnalysisResponse): void {
-  const info = engineInfo(result.model); const percent = Math.round(result.score * 100); const insufficient = result.label === "insufficient";
-  $("score").textContent = `${percent} %`; $("score-label").textContent = info.score;
+  const info = engineInfo(result.model); const percent = result.score === null ? 0 : Math.round(result.score * 100); const insufficient = result.label === "insufficient";
+  $("score").textContent = result.score === null ? "—" : `${percent} %`; $("score-label").textContent = info.score;
   $("classification").textContent = labels[result.label]; $("classification").className = `classification ${result.label}`;
   $("calibration").textContent = result.score_calibrated ? "Puntuación calibrada según el backend" : "Puntuación no calibrada";
   $("technical-calibration").textContent = result.score_calibrated ? "Calibrada según el backend" : "No calibrada";
@@ -97,7 +141,7 @@ function renderResult(result: AnalysisResponse): void {
   renderEvidence(result.evidence); $("no-evidence").hidden = result.evidence.length > 0; list("limitations", result.limitations);
   // For insufficient information, retain the returned number but suppress visual verdict gauges.
   $("bar-value").style.width = insufficient ? "0%" : `${percent}%`; $("bar-value").parentElement!.hidden = insufficient;
-  $("ring-value").style.strokeDashoffset = String(insufficient ? 100 : 100 - result.score * 100);
+  $("ring-value").style.strokeDashoffset = String(insufficient ? 100 : 100 - (result.score ?? 0) * 100);
   $("result").hidden = false;
 }
 $<HTMLFormElement>("analysis-form").addEventListener("submit", async (event) => {
@@ -107,9 +151,9 @@ $<HTMLFormElement>("analysis-form").addEventListener("submit", async (event) => 
   const controller = new AbortController(); const timeout = window.setTimeout(() => controller.abort(), 150000);
   try {
     const response = await fetch("http://127.0.0.1:8000/v1/analyze", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ claim: text, source: "manual", language: "es" }), signal: controller.signal });
-    if (!response.ok) { if (response.status === 503) throw new Error("No hay un modelo disponible. Configura Groq o la línea base local."); if (response.status === 502) throw new Error("No se pudo consultar Groq. Comprueba la configuración del backend y vuelve a intentarlo."); throw new Error("El servicio no pudo completar el análisis. Vuelve a intentarlo."); }
+    if (!response.ok) { if (response.status === 429) { const body: unknown = await response.json().catch(() => null); const detail = isRecord(body) && isRecord(body.detail) ? body.detail : null; const seconds = detail?.retry_after_seconds; if (typeof seconds === "number" && Number.isFinite(seconds) && seconds >= 0) { const wait = Math.ceil(seconds); const hours = Math.floor(wait / 3600); const minutes = Math.floor((wait % 3600) / 60); const remaining = wait % 60; throw new Error(`Se alcanzó el límite de Groq. Espera ${hours ? `${hours} h ` : ""}${minutes ? `${minutes} min ` : ""}${remaining} s antes de intentarlo de nuevo.`); } throw new Error("Se alcanzó el límite de Groq. Vuelve a intentarlo más tarde."); } if (response.status === 503) { const body: unknown = await response.json().catch(() => null); throw new Error(isRecord(body) && body.detail === "Configura TAVILY_API_KEY en el backend para habilitar la búsqueda web." ? body.detail : "No hay un modelo disponible. Configura Groq o la línea base local."); } if (response.status === 502) { const body: unknown = await response.json().catch(() => null); throw new Error(isRecord(body) && body.detail === "No se pudieron recuperar fuentes de la búsqueda web. Inténtalo nuevamente." ? body.detail : "No se pudo consultar Groq. Comprueba la configuración del backend y vuelve a intentarlo."); } throw new Error("El servicio no pudo completar el análisis. Vuelve a intentarlo."); }
     let body: unknown; try { body = await response.json(); } catch { throw new Error("El servicio devolvió una respuesta incompatible con el contrato de análisis."); }
-    const result = parseAnalysisResponse(body); state.duration = performance.now() - start; state.date = new Date(); state.analyzedClaim = text; state.result = result; renderResult(result);
+    const result = parseAnalysisResponse(body); state.duration = performance.now() - start; state.date = new Date(); state.analyzedClaim = text; state.result = result; renderResult(result); saveAnalysis();
   } catch (error) {
     $("analysis-form").hidden = false; const message = error instanceof DOMException && error.name === "AbortError" ? "Se agotó el tiempo de espera. Inténtalo de nuevo." : error instanceof TypeError ? "No se pudo conectar con el backend. Comprueba que esté iniciado." : error instanceof Error ? error.message : "Ocurrió un error inesperado. Inténtalo de nuevo."; showError(message);
   } finally { clearTimeout(timeout); clearInterval(ticker); state.loading = false; $("loading").hidden = true; updateActions(); }
@@ -127,10 +171,13 @@ $("capture").addEventListener("click", async () => {
 async function copy(text: string, success: string): Promise<void> { try { await navigator.clipboard.writeText(text); toast(success); } catch { toast("No se pudo copiar al portapapeles."); } }
 $("toggle-mode").addEventListener("click", () => setMode(state.mode === "compact" ? "expanded" : "compact"));
 $("expand-result").addEventListener("click", () => setMode("expanded")); $("collapse-result").addEventListener("click", () => setMode("compact"));
-$("tab-analysis").addEventListener("click", () => setSettings(false)); $("tab-settings").addEventListener("click", () => setSettings(true)); $("settings-shortcut").addEventListener("click", () => { setSettings(true); $("tab-settings").focus(); });
+$("tab-analysis").addEventListener("click", () => setSettings(false)); $("tab-history").addEventListener("click", () => setView("history")); $("tab-settings").addEventListener("click", () => setSettings(true)); $("settings-shortcut").addEventListener("click", () => { setSettings(true); $("tab-settings").focus(); });
 $("recheck").addEventListener("click", () => { void checkHealth(); }); $("new-analysis").addEventListener("click", showForm);
 $("clear").addEventListener("click", () => { claim.value = ""; updateCount(); clearError(); claim.focus(); }); claim.addEventListener("input", updateCount);
 $("copy-id").addEventListener("click", () => { if (state.result) void copy(state.result.request_id, "Identificador copiado"); });
 $("copy-explanation").addEventListener("click", () => { if (state.result?.explanation) void copy(state.result.explanation, "Explicación copiada"); });
-$("copy-result").addEventListener("click", () => { const r = state.result; if (!r) return; const info = engineInfo(r.model); void copy(`FakeLens\nAfirmación: ${state.analyzedClaim}\nClasificación: ${labels[r.label]}\n${info.score}: ${(r.score * 100).toFixed(0)} %\nCalibración: ${r.score_calibrated ? "calibrada" : "no calibrada"}\nModelo: ${r.model}\nExplicación: ${r.explanation || explanationFallback}\nEvidencias: ${r.evidence.length ? r.evidence.join("; ") : "No se recuperaron evidencias externas"}\nLimitaciones:\n${r.limitations.map((item) => `- ${item}`).join("\n")}`, "Resultado copiado"); });
+$("copy-result").addEventListener("click", () => { const r = state.result; if (!r) return; const info = engineInfo(r.model); void copy(`FakeLens\nAfirmación: ${state.analyzedClaim}\nClasificación: ${labels[r.label]}\n${info.score}: ${r.score === null ? "No disponible" : `${(r.score * 100).toFixed(0)} %`}\nCalibración: ${r.score_calibrated ? "calibrada" : "no calibrada"}\nModelo: ${r.model}\nExplicación: ${r.explanation || explanationFallback}\nEvidencias: ${r.evidence.length ? r.evidence.join("; ") : "No se recuperaron evidencias externas"}\nLimitaciones:\n${r.limitations.map((item) => `- ${item}`).join("\n")}`, "Resultado copiado"); });
+loadHistory();
+if (historyEntries.length) openHistoryEntry(historyEntries[0]);
+$("clear-history").addEventListener("click", () => { if (!historyEntries.length || !window.confirm("¿Borrar todos los análisis guardados en este navegador?")) return; const previous = historyEntries; historyEntries = []; if (!persistHistory()) { historyEntries = previous; return; } renderHistory(); toast("Historial borrado"); });
 void checkHealth();

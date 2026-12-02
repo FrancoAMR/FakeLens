@@ -7,7 +7,7 @@ from fastapi import FastAPI, HTTPException
 import httpx
 
 from app.baseline import Predictor, load_baseline
-from app.groq_client import GroqAnalyzer
+from app.groq_client import GroqAnalyzer, SourceRecoveryError, SearchConfigurationError, RateLimitError
 from app.schemas import AnalyzeRequest, AnalyzeResponse
 
 
@@ -27,7 +27,7 @@ app = FastAPI(
 def health() -> dict[str, bool | str]:
     return {
         "status": "ok",
-        "model_ready": groq_analyzer is not None or predictor is not None,
+        "model_ready": groq_analyzer.search_ready if groq_analyzer is not None else predictor is not None,
     }
 
 
@@ -45,6 +45,13 @@ def analyze(request: AnalyzeRequest) -> AnalyzeResponse:
     if groq_analyzer is not None:
         try:
             label, score, explanation, evidence = groq_analyzer.analyze(request.claim)
+        except SearchConfigurationError as error:
+            raise HTTPException(status_code=503, detail="Configura TAVILY_API_KEY en el backend para habilitar la búsqueda web.") from error
+        except RateLimitError as error:
+            headers = {"Retry-After": str(error.retry_after)} if error.retry_after is not None else None
+            raise HTTPException(status_code=429, detail={"code": "rate_limit_exceeded", "retry_after_seconds": error.retry_after}, headers=headers) from error
+        except SourceRecoveryError as error:
+            raise HTTPException(status_code=502, detail="No se pudieron recuperar fuentes de la búsqueda web. Inténtalo nuevamente.") from error
         except (httpx.HTTPError, KeyError, IndexError, TypeError, ValueError, json.JSONDecodeError) as error:
             raise HTTPException(status_code=502, detail="No se pudo completar la búsqueda o el análisis con Groq.") from error
         model_name = f"groq/{groq_analyzer.model}"

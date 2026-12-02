@@ -1,85 +1,101 @@
 ﻿import json
+import logging
 
 import httpx
 import pytest
 
-from app.groq_client import GroqAnalyzer, extract_urls
+from app.groq_client import GroqAnalyzer, RateLimitError, SourceRecoveryError, retry_seconds
+from app.search import TavilySearch, SearchError
 from app.schemas import AnalysisLabel
-
 
 MODEL = "openai/gpt-oss-20b"
 
 
-def response(content: str) -> httpx.Response:
-    return httpx.Response(200, request=httpx.Request("POST", "https://api.groq.com"),
-                          json={"choices": [{"message": {"content": content}}]})
+def mock_response(data, status=200, headers=None):
+    return httpx.Response(status, json=data, headers=headers, request=httpx.Request("POST", "https://test"))
 
 
-def test_search_and_structured_classification_are_separate(monkeypatch) -> None:
+def test_end_to_end_contract_budget_dedup_and_cache(monkeypatch, caplog):
     calls = []
+    monkeypatch.setenv("FAKELENS_CONTEXT_BYTES", "1024")
     def post(url, *, headers, json, timeout):
-        calls.append(json)
-        if len(calls) == 1:
-            return response("Informe: fuente oficial https://example.gov/report y prensa https://example.org/news.")
-        return response('{"label":"supported","veracity_percent":80,"explanation":"Las fuentes respaldan la afirmación."}')
+        calls.append((url, json))
+        if "tavily" in url:
+            return mock_response({"results": [{"url": "https://example.org/a", "title": "Fuente", "content": "á" * 10000}, {"url": "https://example.org/a#fragment", "title": "Duplicada", "content": "texto"}], "usage": {"credits": 1}})
+        return mock_response({"choices": [{"message": {"content": '{"label":"supported","veracity_percent":80,"explanation":"Respaldada."}'}}], "usage": {"prompt_tokens":100,"completion_tokens":30,"total_tokens":130}})
     monkeypatch.setattr(httpx, "post", post)
-    result = GroqAnalyzer("test-key", MODEL).analyze("Afirmación")
-    assert result == (AnalysisLabel.SUPPORTED, 0.8, "Las fuentes respaldan la afirmación.",
-                      ["https://example.gov/report", "https://example.org/news"])
+    analyzer = GroqAnalyzer("secret", MODEL, TavilySearch("tvly-secret"))
+    with caplog.at_level(logging.INFO):
+        label, score, _, urls = analyzer.analyze("Afirmación")
+        analyzer.analyze("Afirmación")
+    assert (label, score, urls) == (AnalysisLabel.SUPPORTED, .8, ["https://example.org/a"])
     assert len(calls) == 2
-    assert all(call["model"] == MODEL for call in calls)
-    assert calls[0]["tools"] == [{"type": "browser_search"}]
-    assert calls[0]["tool_choice"] == "required"
-    assert "response_format" not in calls[0]
-    assert "tools" not in calls[1]
-    assert calls[1]["response_format"]["json_schema"]["strict"] is True
-    assert "ausencia" in calls[1]["messages"][0]["content"]
-    assert "https://example.gov/report" in calls[1]["messages"][1]["content"]
+    assert calls[0][1]["max_results"] == 5 and calls[0][1]["include_raw_content"] is False
+    payload = calls[1][1]
+    assert payload["model"] == MODEL and "tools" not in payload and "tool_choice" not in payload
+    evidence = json.loads(payload["messages"][1]["content"])["evidencias"]
+    assert len(json.dumps(evidence, ensure_ascii=False).encode("utf-8")) <= 1024
+    assert len(evidence) == 1
+    assert "entrada=100 salida=30 total=130" in caplog.text
+    assert "créditos=1" in caplog.text
+    assert "secret" not in caplog.text
 
 
-def test_no_search_urls_is_insufficient_without_second_call(monkeypatch) -> None:
+def test_no_sources_stops_before_groq(monkeypatch):
+    monkeypatch.setattr(httpx, "post", lambda *a, **k: mock_response({"results": []}))
+    with pytest.raises(SourceRecoveryError):
+        GroqAnalyzer("key", MODEL, TavilySearch("key")).analyze("texto")
+
+
+def test_search_error_and_invalid_urls(monkeypatch):
+    monkeypatch.setattr(httpx, "post", lambda *a, **k: mock_response({"results": [{"url":"javascript:bad", "title":"x", "content":"x"}]}))
+    assert TavilySearch("key").search("texto") == []
+    monkeypatch.setattr(httpx, "post", lambda *a, **k: mock_response({"detail":"secret"}, 401))
+    with pytest.raises(SearchError):
+        TavilySearch("key").search("texto")
+
+
+def test_rate_limit_from_groq_not_retried(monkeypatch):
+    class Search:
+        def search(self, claim):
+            return [{"url":"https://example.org", "title":"x", "content":"x"}]
     calls = []
-    def post(url, *, headers, json, timeout):
-        calls.append(json)
-        return response("No encontré fuentes pertinentes.")
+    def post(*a, **k):
+        calls.append(1)
+        return mock_response({}, 429, {"Retry-After":"120"})
     monkeypatch.setattr(httpx, "post", post)
-    label, score, explanation, sources = GroqAnalyzer("test-key", MODEL).analyze("Una afirmación")
-    assert label == AnalysisLabel.INSUFFICIENT
-    assert score == 0.5 and sources == []
-    assert "no hay información suficiente" in explanation
+    analyzer = GroqAnalyzer("key", MODEL, Search())
+    with pytest.raises(RateLimitError): analyzer.analyze("a")
+    with pytest.raises(RateLimitError): analyzer.analyze("b")
     assert len(calls) == 1
+    assert retry_seconds("nan") is None
 
 
-def test_insufficient_result_and_sources_are_preserved(monkeypatch) -> None:
-    results = iter([response("Fuente: https://example.org/a"),
-                    response('{"label":"insufficient","veracity_percent":50,"explanation":"No hay evidencia suficiente."}')])
-    monkeypatch.setattr(httpx, "post", lambda *args, **kwargs: next(results))
-    label, _, _, sources = GroqAnalyzer("test-key", MODEL).analyze("Afirmación")
-    assert label == AnalysisLabel.INSUFFICIENT
-    assert sources == ["https://example.org/a"]
+def test_insufficient_has_no_score(monkeypatch):
+    class Search:
+        def search(self, claim): return [{"url":"https://example.org", "title":"x", "content":"x"}]
+    monkeypatch.setattr(httpx, "post", lambda *a, **k: mock_response({"choices":[{"message":{"content":'{"label":"insufficient","veracity_percent":50,"explanation":"Falta información."}'}}]}))
+    label, score, _, _ = GroqAnalyzer("key", MODEL, Search()).analyze("a")
+    assert label == AnalysisLabel.INSUFFICIENT and score is None
 
 
-def test_urls_only_from_search_and_safe_schemes() -> None:
-    message = {"content": "https://example.org/a, https://example.org/a. ftp://bad.invalid", "annotations": [{"url_citation": {"url": "https://example.gov/b"}}, {"url": "javascript:alert(1)"}, {"url": "https://user:password@example.org/"}]}
-    assert extract_urls(message) == ["https://example.org/a", "https://example.gov/b"]
-
-
-@pytest.mark.parametrize("content", [
-    '{"label":"supported","veracity_percent":101,"explanation":"x"}',
-    '{"label":"supported","veracity_percent":true,"explanation":"x"}',
-    '{"label":"bad","veracity_percent":50,"explanation":"x"}',
-    'no es JSON',
-])
-def test_invalid_classification_is_rejected(monkeypatch, content) -> None:
-    results = iter([response("https://example.org/a"), response(content)])
-    monkeypatch.setattr(httpx, "post", lambda *args, **kwargs: next(results))
-    with pytest.raises((ValueError, json.JSONDecodeError)):
-        GroqAnalyzer("test-key", MODEL).analyze("Afirmación")
-
-
-def test_search_failure_does_not_generate_verdict(monkeypatch) -> None:
-    def fail(*args, **kwargs):
-        raise httpx.ReadTimeout("timeout")
-    monkeypatch.setattr(httpx, "post", fail)
-    with pytest.raises(httpx.ReadTimeout):
-        GroqAnalyzer("test-key", MODEL).analyze("Afirmación")
+def test_cache_expires_and_new_search_occurs(monkeypatch):
+    import app.groq_client as module
+    clock = [100.0]
+    monkeypatch.setattr(module.time, "monotonic", lambda: clock[0])
+    counts = {"search": 0, "model": 0}
+    class Search:
+        def search(self, claim):
+            counts["search"] += 1
+            return [{"url": "https://example.org", "title": "x", "content": "dato"}]
+    def post(*args, **kwargs):
+        counts["model"] += 1
+        return mock_response({"choices": [{"message": {"content": '{"label":"supported","veracity_percent":80,"explanation":"Evidencia."}'}}]})
+    monkeypatch.setattr(httpx, "post", post)
+    analyzer = GroqAnalyzer("key", MODEL, Search())
+    analyzer.analyze("texto")
+    analyzer.analyze("texto")
+    assert counts == {"search": 1, "model": 1}
+    clock[0] += 301
+    analyzer.analyze("texto")
+    assert counts == {"search": 2, "model": 2}

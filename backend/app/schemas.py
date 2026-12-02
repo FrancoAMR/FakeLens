@@ -31,7 +31,7 @@ class AnalyzeResponse(BaseModel):
     request_id: UUID
     model: str
     label: AnalysisLabel
-    score: float = Field(ge=0, le=1)
+    score: float | None = Field(ge=0, le=1)
     score_calibrated: bool = False
     explanation: str | None = None
     evidence: list[str] = Field(default_factory=list)
