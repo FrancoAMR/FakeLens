@@ -64,3 +64,24 @@ def test_analysis_rejects_unapproved_sources_and_blank_claims() -> None:
     blank_response = request("POST", "/v1/analyze", json={"claim": "   "})
     assert source_response.status_code == 422
     assert blank_response.status_code == 422
+
+
+def test_groq_sources_are_returned_in_existing_contract(monkeypatch) -> None:
+    class FakeGroq:
+        model = "openai/gpt-oss-20b"
+        def analyze(self, claim):
+            return AnalysisLabel.SUPPORTED, 0.8, "Explicación", ["https://example.org/fuente"]
+    monkeypatch.setattr(main, "groq_analyzer", FakeGroq())
+    response = request("POST", "/v1/analyze", json={"claim": "Una afirmación"})
+    assert response.status_code == 200
+    assert response.json()["evidence"] == ["https://example.org/fuente"]
+
+
+def test_groq_error_does_not_expose_internal_details(monkeypatch) -> None:
+    class FakeGroq:
+        def analyze(self, claim):
+            raise ValueError("detalle sensible")
+    monkeypatch.setattr(main, "groq_analyzer", FakeGroq())
+    response = request("POST", "/v1/analyze", json={"claim": "Una afirmación"})
+    assert response.status_code == 502
+    assert "detalle sensible" not in response.text

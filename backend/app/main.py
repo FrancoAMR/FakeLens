@@ -44,16 +44,15 @@ def analyze(request: AnalyzeRequest) -> AnalyzeResponse:
 
     if groq_analyzer is not None:
         try:
-            label, score, explanation = groq_analyzer.analyze(request.claim)
-        except (httpx.HTTPError, KeyError, TypeError, ValueError, json.JSONDecodeError) as error:
-            raise HTTPException(status_code=502, detail=f"No se pudo consultar Groq: {error}") from error
+            label, score, explanation, evidence = groq_analyzer.analyze(request.claim)
+        except (httpx.HTTPError, KeyError, IndexError, TypeError, ValueError, json.JSONDecodeError) as error:
+            raise HTTPException(status_code=502, detail="No se pudo completar la búsqueda o el análisis con Groq.") from error
         model_name = f"groq/{groq_analyzer.model}"
         limitations = [
             "La puntuación es una valoración del modelo y no una probabilidad objetiva de verdad.",
-            "La respuesta fue generada por una API externa y no incluye evidencias verificadas.",
+            "Las fuentes proceden de una búsqueda automatizada y deben comprobarse de forma independiente.",
             "El resultado no sustituye la verificación humana.",
         ]
-        evidence = []
     else:
         label, score = predictor.predict(request.claim)  # type: ignore[union-attr]
         model_name = "tfidf-logistic-baseline"

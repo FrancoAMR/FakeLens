@@ -1,198 +1,136 @@
 type AnalysisLabel = "supported" | "refuted_misleading" | "insufficient";
-
-interface AnalysisResponse {
-  request_id: string;
-  model: string;
-  label: AnalysisLabel;
-  score: number;
-  score_calibrated: boolean;
-  explanation: string | null;
-  evidence: string[];
-  limitations: string[];
-}
-
+type Mode = "compact" | "expanded";
+type Theme = "dark" | "light" | "system";
+type Connection = "checking" | "ready" | "unavailable" | "offline";
+interface AnalysisResponse { request_id: string; model: string; label: AnalysisLabel; score: number; score_calibrated: boolean; explanation: string | null; evidence: string[]; limitations: string[] }
 declare const chrome: {
-  tabs: {
-    query(queryInfo: { active: boolean; lastFocusedWindow: boolean }): Promise<Array<{ id?: number; url?: string }>>;
-  };
-  scripting: {
-    executeScript<T>(details: {
-      target: { tabId: number };
-      func: () => T;
-    }): Promise<Array<{ result?: T }>>;
-  };
+  tabs: { query(info: { active: boolean; lastFocusedWindow: boolean }): Promise<Array<{ id?: number }>> };
+  scripting: { executeScript<T>(details: { target: { tabId: number }; func: () => T }): Promise<Array<{ result?: T }>> };
+  runtime: { getManifest(): { version: string } };
 };
-
-const form = document.querySelector<HTMLFormElement>("#analysis-form");
-const claimInput = document.querySelector<HTMLTextAreaElement>("#claim");
-const submitButton = document.querySelector<HTMLButtonElement>("#analyze");
-const captureButton = document.querySelector<HTMLButtonElement>("#capture");
-const resultSection = document.querySelector<HTMLElement>("#result");
-
-if (!form || !claimInput || !submitButton || !captureButton || !resultSection) {
-  throw new Error("No se pudo inicializar la interfaz de FakeLens.");
+const $ = <T extends HTMLElement>(id: string): T => { const node = document.getElementById(id); if (!node) throw new Error(`Elemento ausente: ${id}`); return node as T; };
+const claim = $<HTMLTextAreaElement>("claim");
+const state: { mode: Mode; theme: Theme; connection: Connection; loading: boolean; capturing: boolean; result: AnalysisResponse | null; analyzedClaim: string; duration: number; date: Date | null; settings: boolean } = { mode: "compact", theme: "dark", connection: "checking", loading: false, capturing: false, result: null, analyzedClaim: "", duration: 0, date: null, settings: false };
+const connectionLabels: Record<Connection, string> = { checking: "Comprobando conexión", ready: "Conectado y preparado", unavailable: "Conectado · sin modelo disponible", offline: "Backend desconectado" };
+const labels: Record<AnalysisLabel, string> = { supported: "Probablemente respaldada", refuted_misleading: "Potencialmente falsa o engañosa", insufficient: "Información insuficiente" };
+const explanationFallback = "La explicación no está disponible para este modelo.";
+let toastTimer = 0;
+let healthSequence = 0;
+const version = chrome.runtime.getManifest().version;
+$("version").textContent = `v${version}`;
+$("settings-version").textContent = `Versión ${version}`;
+function setMode(mode: Mode): void {
+  state.mode = mode; document.body.dataset.mode = mode;
+  const button = $<HTMLButtonElement>("toggle-mode"); const label = mode === "compact" ? "Ampliar interfaz" : "Contraer interfaz";
+  button.setAttribute("aria-label", label); button.setAttribute("aria-expanded", String(mode === "expanded")); button.title = label;
+  if (mode === "compact") setSettings(false);
+  button.focus();
 }
-
-const formElement = form;
-const claimElement = claimInput;
-const buttonElement = submitButton;
-const captureElement = captureButton;
-const resultElement = resultSection;
-
-const labelText: Record<AnalysisLabel, string> = {
-  supported: "La IA la considera probablemente verdadera",
-  refuted_misleading: "La IA la considera probablemente falsa o engañosa",
-  insufficient: "La IA no tiene información suficiente",
-};
-
-formElement.addEventListener("submit", async (event: SubmitEvent) => {
-  event.preventDefault();
-  const claim = claimElement.value.trim();
-  if (!claim) {
-    showError(resultElement, "Escribe una afirmación antes de solicitar el análisis.");
-    return;
-  }
-
-  buttonElement.disabled = true;
-  resultElement.hidden = false;
-  resultElement.setAttribute("aria-busy", "true");
-  resultElement.replaceChildren(document.createTextNode("Solicitando análisis…"));
-
-  try {
-    const response = await fetch("http://127.0.0.1:8000/v1/analyze", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ claim, source: "manual", language: "es" }),
-    });
-
-    if (!response.ok) {
-      const body: unknown = await response.json();
-      const detail = isRecord(body) && typeof body.detail === "string"
-        ? body.detail
-        : `El servicio respondió con HTTP ${response.status}.`;
-      throw new Error(detail);
-    }
-
-    const analysis = parseAnalysisResponse(await response.json());
-    renderAnalysis(resultElement, analysis);
-  } catch (error) {
-    const message = error instanceof Error
-      ? error.message
-      : "Ocurrió un error inesperado al solicitar el análisis.";
-    showError(resultElement, message);
-  } finally {
-    buttonElement.disabled = false;
-    resultElement.setAttribute("aria-busy", "false");
-  }
-});
-
-captureElement.addEventListener("click", async () => {
-  captureElement.disabled = true;
-  try {
-    const tabs = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
-    const tabId = tabs[0]?.id;
-    if (tabId === undefined) {
-      throw new Error("No se encontró la pestaña activa.");
-    }
-
-    const [execution] = await chrome.scripting.executeScript({
-      target: { tabId },
-      func: readVisibleTweet,
-    });
-    const claim = execution?.result?.trim();
-    if (!claim) {
-      throw new Error("No se encontró un tweet visible. Selecciona su texto o abre X en la pestaña activa.");
-    }
-    claimElement.value = claim.slice(0, 2_000);
-    resultElement.hidden = true;
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "No se pudo capturar el tweet.";
-    showError(resultElement, message);
-  } finally {
-    captureElement.disabled = false;
-  }
-});
-
-function readVisibleTweet(): string {
-  const selected = window.getSelection()?.toString().trim();
-  if (selected) return selected;
-
-  const viewportTweets = Array.from(document.querySelectorAll<HTMLElement>("article"))
-    .filter((article) => {
-      const box = article.getBoundingClientRect();
-      return box.bottom > 0 && box.top < window.innerHeight;
-    });
-  const tweet = viewportTweets[0]?.querySelector<HTMLElement>("[data-testid='tweetText']");
-  return tweet?.innerText.trim() ?? "";
+function setSettings(show: boolean): void {
+  state.settings = show; $("settings-view").hidden = !show; $("analysis-view").hidden = show;
+  $("tab-analysis").classList.toggle("active", !show); $("tab-settings").classList.toggle("active", show);
+  $("tab-analysis").toggleAttribute("aria-current", !show); $("tab-settings").toggleAttribute("aria-current", show);
+  if (show) $("tab-settings").setAttribute("aria-current", "page"); else $("tab-analysis").setAttribute("aria-current", "page");
 }
-
-function renderAnalysis(section: HTMLElement, analysis: AnalysisResponse): void {
-  const heading = document.createElement("h2");
-  heading.textContent = labelText[analysis.label];
-
-  const score = document.createElement("p");
-  score.textContent = `Estimación orientativa de veracidad: ${(analysis.score * 100).toFixed(0)} %.`;
-
-  const note = document.createElement("p");
-  note.textContent = "Es una estimación de Groq, no una certeza ni una verificación humana.";
-
-  const explanationHeading = document.createElement("strong");
-  explanationHeading.textContent = "Explicación del modelo";
-  const explanation = document.createElement("p");
-  explanation.textContent = analysis.explanation ?? "No se proporcionó una explicación.";
-
-  section.replaceChildren(
-    heading,
-    score,
-    note,
-    explanationHeading,
-    explanation,
-  );
+function setTheme(theme: Theme): void {
+  state.theme = theme; $<HTMLSelectElement>("theme").value = theme;
+  document.body.dataset.theme = theme === "system" ? (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark") : theme;
 }
-
-function showError(section: HTMLElement, message: string): void {
-  const error = document.createElement("p");
-  error.className = "error";
-  error.textContent = message;
-  section.hidden = false;
-  section.replaceChildren(error);
+try { const saved = localStorage.getItem("fakelens-theme"); if (saved === "light" || saved === "dark" || saved === "system") state.theme = saved; } catch { /* Preferences may be unavailable. */ }
+setTheme(state.theme);
+matchMedia("(prefers-color-scheme: light)").addEventListener("change", () => { if (state.theme === "system") setTheme("system"); });
+$<HTMLSelectElement>("theme").addEventListener("change", (event) => { const theme = (event.target as HTMLSelectElement).value as Theme; setTheme(theme); try { localStorage.setItem("fakelens-theme", theme); } catch { toast("No se pudo guardar la preferencia."); } });
+function setConnection(connection: Connection): void {
+  state.connection = connection; const node = $("connection"); node.className = `connection ${connection}`; node.title = connectionLabels[connection]; node.setAttribute("aria-label", connectionLabels[connection]);
+  node.querySelector(".connection-text")!.textContent = connectionLabels[connection]; $("settings-connection").textContent = connectionLabels[connection];
 }
-
+async function checkHealth(): Promise<void> {
+  const sequence = ++healthSequence; setConnection("checking"); const controller = new AbortController(); const timer = window.setTimeout(() => controller.abort(), 5000);
+  try { const response = await fetch("http://127.0.0.1:8000/healthz", { signal: controller.signal }); if (!response.ok) throw new Error(); const data: unknown = await response.json(); if (!isRecord(data) || data.status !== "ok" || typeof data.model_ready !== "boolean") throw new Error(); if (sequence === healthSequence) setConnection(data.model_ready ? "ready" : "unavailable"); }
+  catch { if (sequence === healthSequence) setConnection("offline"); } finally { clearTimeout(timer); }
+}
+function toast(message: string): void { const node = $("toast"); node.textContent = message; node.hidden = false; clearTimeout(toastTimer); toastTimer = window.setTimeout(() => { node.hidden = true; }, 2400); }
+function showError(message: string): void { const node = $("error"); node.textContent = message; node.hidden = false; }
+function clearError(): void { $("error").hidden = true; }
+function updateActions(): void { $<HTMLButtonElement>("analyze").disabled = state.loading || state.capturing; $<HTMLButtonElement>("capture").disabled = state.loading || state.capturing; $<HTMLButtonElement>("clear").disabled = state.loading || state.capturing; }
+function updateCount(): void { $("counter").textContent = `${claim.value.length} / 2000`; }
+function showForm(): void { state.result = null; $("result").hidden = true; $("analysis-form").hidden = false; clearError(); claim.focus(); }
+function isRecord(value: unknown): value is Record<string, unknown> { return typeof value === "object" && value !== null && !Array.isArray(value); }
+function isStringArray(value: unknown): value is string[] { return Array.isArray(value) && value.every((item: unknown) => typeof item === "string"); }
 function parseAnalysisResponse(value: unknown): AnalysisResponse {
-  if (!isRecord(value)) {
-    throw new Error("El servicio devolvió una respuesta con formato inválido.");
-  }
-
+  if (!isRecord(value)) throw new Error("El servicio devolvió una respuesta incompatible con el contrato de análisis.");
   const { request_id, model, label, score, score_calibrated, explanation, evidence, limitations } = value;
-  if (
-    typeof request_id !== "string"
-    || typeof model !== "string"
-    || !isAnalysisLabel(label)
-    || typeof score !== "number"
-    || !Number.isFinite(score)
-    || score < 0
-    || score > 1
-    || typeof score_calibrated !== "boolean"
-    || (explanation !== null && typeof explanation !== "string")
-    || !isStringArray(evidence)
-    || !isStringArray(limitations)
-  ) {
-    throw new Error("El servicio devolvió una respuesta incompatible con el contrato de análisis.");
-  }
-
+  if (typeof request_id !== "string" || typeof model !== "string" || (label !== "supported" && label !== "refuted_misleading" && label !== "insufficient") || typeof score !== "number" || !Number.isFinite(score) || score < 0 || score > 1 || typeof score_calibrated !== "boolean" || (explanation !== null && typeof explanation !== "string") || !isStringArray(evidence) || !isStringArray(limitations)) throw new Error("El servicio devolvió una respuesta incompatible con el contrato de análisis.");
   return { request_id, model, label, score, score_calibrated, explanation, evidence, limitations };
 }
-
-function isAnalysisLabel(value: unknown): value is AnalysisLabel {
-  return value === "supported"
-    || value === "refuted_misleading"
-    || value === "insufficient";
+function engineInfo(model: string): { engine: string; short: string; score: string } {
+  if (model.toLowerCase().startsWith("groq/")) return { engine: "Groq", short: "Groq · Análisis textual", score: "Estimación orientativa del modelo" };
+  if (model.toLowerCase().includes("tfidf")) return { engine: "TF-IDF + regresión logística", short: "TF-IDF · Clasificador local", score: "Puntuación de la clase predicha" };
+  return { engine: "Modelo textual", short: "Modelo textual", score: "Puntuación del modelo" };
 }
-
-function isStringArray(value: unknown): value is string[] {
-  return Array.isArray(value) && value.every((item: unknown) => typeof item === "string");
+function list(id: string, items: string[]): void { const target = $(id); target.replaceChildren(...items.map((item) => { const li = document.createElement("li"); li.textContent = item; return li; })); }
+function renderEvidence(items: string[]): void {
+  const target = $("evidence");
+  target.replaceChildren(...items.map((item) => {
+    const li = document.createElement("li");
+    try {
+      const url = new URL(item);
+      if ((url.protocol === "http:" || url.protocol === "https:") && !url.username && !url.password) {
+        const link = document.createElement("a");
+        link.href = url.href; link.textContent = item; link.target = "_blank"; link.rel = "noopener noreferrer";
+        li.append(link); return li;
+      }
+    } catch { /* Preserve non-URL evidence as plain text. */ }
+    li.textContent = item; return li;
+  }));
 }
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
+function renderResult(result: AnalysisResponse): void {
+  const info = engineInfo(result.model); const percent = Math.round(result.score * 100); const insufficient = result.label === "insufficient";
+  $("score").textContent = `${percent} %`; $("score-label").textContent = info.score;
+  $("classification").textContent = labels[result.label]; $("classification").className = `classification ${result.label}`;
+  $("calibration").textContent = result.score_calibrated ? "Puntuación calibrada según el backend" : "Puntuación no calibrada";
+  $("technical-calibration").textContent = result.score_calibrated ? "Calibrada según el backend" : "No calibrada";
+  $("compact-explanation").textContent = result.explanation || explanationFallback; $("explanation").textContent = result.explanation || explanationFallback;
+  $<HTMLButtonElement>("copy-explanation").disabled = !result.explanation;
+  $("compact-model").textContent = info.short; $("engine").textContent = info.engine; $("model").textContent = result.model; $("request-id").textContent = result.request_id;
+  $("analyzed-claim").textContent = state.analyzedClaim; $("duration").textContent = `${(state.duration / 1000).toFixed(1)} s`; $("date").textContent = state.date?.toLocaleString() ?? "No disponible";
+  renderEvidence(result.evidence); $("no-evidence").hidden = result.evidence.length > 0; list("limitations", result.limitations);
+  // For insufficient information, retain the returned number but suppress visual verdict gauges.
+  $("bar-value").style.width = insufficient ? "0%" : `${percent}%`; $("bar-value").parentElement!.hidden = insufficient;
+  $("ring-value").style.strokeDashoffset = String(insufficient ? 100 : 100 - result.score * 100);
+  $("result").hidden = false;
 }
+$<HTMLFormElement>("analysis-form").addEventListener("submit", async (event) => {
+  event.preventDefault(); if (state.loading || state.capturing) return; const text = claim.value.trim(); if (!text) { showError("Escribe una afirmación antes de analizar."); claim.focus(); return; }
+  clearError(); state.loading = true; updateActions(); $("analysis-form").hidden = true; $("loading").hidden = false;
+  const start = performance.now(); const elapsed = $("elapsed"); elapsed.textContent = "0 s"; const ticker = window.setInterval(() => { elapsed.textContent = `${Math.floor((performance.now() - start) / 1000)} s`; }, 1000);
+  const controller = new AbortController(); const timeout = window.setTimeout(() => controller.abort(), 150000);
+  try {
+    const response = await fetch("http://127.0.0.1:8000/v1/analyze", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ claim: text, source: "manual", language: "es" }), signal: controller.signal });
+    if (!response.ok) { if (response.status === 503) throw new Error("No hay un modelo disponible. Configura Groq o la línea base local."); if (response.status === 502) throw new Error("No se pudo consultar Groq. Comprueba la configuración del backend y vuelve a intentarlo."); throw new Error("El servicio no pudo completar el análisis. Vuelve a intentarlo."); }
+    let body: unknown; try { body = await response.json(); } catch { throw new Error("El servicio devolvió una respuesta incompatible con el contrato de análisis."); }
+    const result = parseAnalysisResponse(body); state.duration = performance.now() - start; state.date = new Date(); state.analyzedClaim = text; state.result = result; renderResult(result);
+  } catch (error) {
+    $("analysis-form").hidden = false; const message = error instanceof DOMException && error.name === "AbortError" ? "Se agotó el tiempo de espera. Inténtalo de nuevo." : error instanceof TypeError ? "No se pudo conectar con el backend. Comprueba que esté iniciado." : error instanceof Error ? error.message : "Ocurrió un error inesperado. Inténtalo de nuevo."; showError(message);
+  } finally { clearTimeout(timeout); clearInterval(ticker); state.loading = false; $("loading").hidden = true; updateActions(); }
+});
+function readVisibleTweet(): string {
+  const selected = window.getSelection()?.toString().trim(); if (selected) return selected;
+  const viewportTweets = Array.from(document.querySelectorAll<HTMLElement>("article")).filter((article) => { const box = article.getBoundingClientRect(); return box.bottom > 0 && box.top < window.innerHeight; });
+  return viewportTweets[0]?.querySelector<HTMLElement>("[data-testid='tweetText']")?.innerText.trim() ?? "";
+}
+$("capture").addEventListener("click", async () => {
+  if (state.loading || state.capturing) return; state.capturing = true; updateActions(); clearError();
+  try { const tabs = await chrome.tabs.query({ active: true, lastFocusedWindow: true }); const tabId = tabs[0]?.id; if (tabId === undefined) throw new Error(); const [execution] = await chrome.scripting.executeScript({ target: { tabId }, func: readVisibleTweet }); const text = execution?.result?.trim(); if (!text) throw new Error(); claim.value = text.slice(0, 2000); updateCount(); claim.focus(); }
+  catch { showError("No se pudo capturar la publicación. Abre X o selecciona texto en la pestaña activa."); } finally { state.capturing = false; updateActions(); }
+});
+async function copy(text: string, success: string): Promise<void> { try { await navigator.clipboard.writeText(text); toast(success); } catch { toast("No se pudo copiar al portapapeles."); } }
+$("toggle-mode").addEventListener("click", () => setMode(state.mode === "compact" ? "expanded" : "compact"));
+$("expand-result").addEventListener("click", () => setMode("expanded")); $("collapse-result").addEventListener("click", () => setMode("compact"));
+$("tab-analysis").addEventListener("click", () => setSettings(false)); $("tab-settings").addEventListener("click", () => setSettings(true)); $("settings-shortcut").addEventListener("click", () => { setSettings(true); $("tab-settings").focus(); });
+$("recheck").addEventListener("click", () => { void checkHealth(); }); $("new-analysis").addEventListener("click", showForm);
+$("clear").addEventListener("click", () => { claim.value = ""; updateCount(); clearError(); claim.focus(); }); claim.addEventListener("input", updateCount);
+$("copy-id").addEventListener("click", () => { if (state.result) void copy(state.result.request_id, "Identificador copiado"); });
+$("copy-explanation").addEventListener("click", () => { if (state.result?.explanation) void copy(state.result.explanation, "Explicación copiada"); });
+$("copy-result").addEventListener("click", () => { const r = state.result; if (!r) return; const info = engineInfo(r.model); void copy(`FakeLens\nAfirmación: ${state.analyzedClaim}\nClasificación: ${labels[r.label]}\n${info.score}: ${(r.score * 100).toFixed(0)} %\nCalibración: ${r.score_calibrated ? "calibrada" : "no calibrada"}\nModelo: ${r.model}\nExplicación: ${r.explanation || explanationFallback}\nEvidencias: ${r.evidence.length ? r.evidence.join("; ") : "No se recuperaron evidencias externas"}\nLimitaciones:\n${r.limitations.map((item) => `- ${item}`).join("\n")}`, "Resultado copiado"); });
+void checkHealth();

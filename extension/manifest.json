@@ -1,19 +1,34 @@
 {
-  "manifest_version": 3,
-  "name": "FakeLens",
-  "version": "0.1.0",
-  "description": "Prototipo de apoyo a la verificación humana de afirmaciones.",
-  "action": {
-    "default_title": "Analizar afirmación",
-    "default_popup": "popup.html"
-  },
-  "permissions": ["activeTab", "scripting"],
-  "host_permissions": [
-    "http://127.0.0.1:8000/*",
-    "https://x.com/*",
-    "https://twitter.com/*"
-  ],
-  "content_security_policy": {
-    "extension_pages": "script-src 'self'; object-src 'self'"
-  }
+    "manifest_version":  3,
+    "name":  "FakeLens",
+    "version":  "0.1.0",
+    "description":  "Prototipo de apoyo a la verificación humana de afirmaciones.",
+    "action":  {
+                   "default_title":  "Analizar afirmación",
+                   "default_popup":  "popup.html",
+                   "default_icon":  {
+                                        "16":  "icons/icon16.png",
+                                        "128":  "icons/icon128.png",
+                                        "48":  "icons/icon48.png",
+                                        "32":  "icons/icon32.png"
+                                    }
+               },
+    "permissions":  [
+                        "activeTab",
+                        "scripting"
+                    ],
+    "host_permissions":  [
+                             "http://127.0.0.1:8000/*",
+                             "https://x.com/*",
+                             "https://twitter.com/*"
+                         ],
+    "content_security_policy":  {
+                                    "extension_pages":  "script-src \u0027self\u0027; object-src \u0027self\u0027"
+                                },
+    "icons":  {
+                  "16":  "icons/icon16.png",
+                  "128":  "icons/icon128.png",
+                  "48":  "icons/icon48.png",
+                  "32":  "icons/icon32.png"
+              }
 }

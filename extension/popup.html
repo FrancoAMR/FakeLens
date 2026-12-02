@@ -1,24 +1,46 @@
-<!doctype html>
+﻿<!doctype html>
 <html lang="es">
-  <head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>FakeLens</title>
-    <link rel="stylesheet" href="popup.css">
-    <script src="dist/popup.js" defer></script>
-  </head>
-  <body>
-    <main>
-      <h1>FakeLens</h1>
-      <p class="notice">Asistencia experimental; el resultado no confirma la verdad. Verifica con fuentes independientes.</p>
-      <form id="analysis-form">
-        <label for="claim">Afirmación para analizar</label>
-        <textarea id="claim" name="claim" maxlength="2000" rows="6" required></textarea>
-        <p class="hint">Puedes pegar el texto o capturar el tweet visible en X.</p>
-        <button id="capture" type="button">Capturar tweet visible</button>
-        <button id="analyze" type="submit">Anal<zizar texto</button>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FakeLens</title>
+  <link rel="stylesheet" href="popup.css">
+  <script src="dist/popup.js" defer></script>
+</head>
+<body data-mode="compact" data-theme="dark">
+  <header class="header">
+    <div class="brand"><img src="icons/logo.svg" alt="" width="25" height="25"><div><strong>FakeLens</strong><span class="subtitle expanded-only">Intelligent Misinformation Detection</span></div></div>
+    <div class="header-actions"><span id="connection" class="connection checking" role="status" aria-label="Comprobando conexión" title="Comprobando conexión"><span class="dot"></span><span class="connection-text expanded-only">Comprobando conexión</span></span><span id="version" class="version expanded-only"></span><button id="settings-shortcut" class="icon-button expanded-only" type="button" aria-label="Configuración" title="Configuración"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-1.8 3.1-.2-.1a1.7 1.7 0 0 0-1.8.7l-.1.2h-3.7l-.1-.2a1.7 1.7 0 0 0-1.8-.7l-.2.1-1.8-3.1.1-.1a1.7 1.7 0 0 0 .3-1.9l-.2-.2-3.4-1v-3.6l3.4-1 .2-.2a1.7 1.7 0 0 0-.3-1.9l-.1-.1 1.8-3.1.2.1a1.7 1.7 0 0 0 1.8-.7l.1-.2h3.7l.1.2a1.7 1.7 0 0 0 1.8.7l.2-.1 1.8 3.1-.1.1a1.7 1.7 0 0 0-.3 1.9l.2.2 3.4 1v3.6l-3.4 1z" transform="translate(-1.5 0) scale(.9 1)"></path></svg></button><button id="toggle-mode" class="icon-button" type="button" aria-label="Ampliar interfaz" aria-expanded="false" title="Ampliar interfaz"><svg class="maximize" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3h6v6M21 3l-7 7M9 21H3v-6M3 21l7-7"></path></svg><svg class="minimize" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 14h6v6M10 14l-7 7M20 10h-6V4M14 10l7-7"></path></svg></button></div>
+  </header>
+  <nav class="tabs expanded-only" aria-label="Secciones"><button type="button" id="tab-analysis" class="active" aria-current="page">Análisis</button><button type="button" id="tab-settings">Configuración</button></nav>
+  <main>
+    <section id="analysis-view">
+      <form id="analysis-form" novalidate>
+        <div class="expanded-only intro"><h1>Analizar contenido</h1><p>Examina una afirmación con asistencia de IA.</p></div>
+        <label class="sr-only" for="claim">Afirmación para analizar</label>
+        <textarea id="claim" maxlength="2000" rows="3" placeholder="Pega una afirmación para analizar..."></textarea>
+        <div class="form-meta expanded-only"><span id="counter">0 / 2000</span><button id="clear" type="button" class="text-button">Limpiar</button></div>
+        <div class="form-actions"><button id="analyze" class="primary" type="submit">Analizar</button><button id="capture" class="secondary" type="button">Capturar publicación</button></div>
+        <p class="notice">Sistema experimental. Verifica con fuentes independientes.</p>
       </form>
-      <section id="result" aria-live="polite" aria-busy="false" hidden></section>
-    </main>
-  </body>
+      <div id="loading" class="loading" role="status" hidden><span class="spinner"></span><div>Analizando contenido… <span id="elapsed"></span></div></div>
+      <div id="error" class="error" role="alert" hidden></div>
+      <section id="result" aria-live="polite" hidden>
+        <div class="result-hero"><div class="meter"><svg class="ring expanded-only" viewBox="0 0 120 120" aria-hidden="true"><circle class="ring-track" cx="60" cy="60" r="50"></circle><circle id="ring-value" class="ring-value" cx="60" cy="60" r="50" pathLength="100"></circle></svg><div class="score-wrap"><div id="score" class="score"></div><div id="score-label" class="score-label"></div></div></div><div class="bar compact-only" aria-hidden="true"><span id="bar-value"></span></div><div id="classification" class="classification"></div><p id="calibration" class="muted expanded-only"></p></div>
+        <div class="summary compact-only"><h2>Resumen</h2><p id="compact-explanation" class="clamp"></p><p id="compact-model" class="model-line"></p></div>
+        <p class="disclaimer compact-only">Puntuación orientativa; no constituye una verificación factual.</p>
+        <div class="expanded-only details">
+          <section class="panel"><h2>Afirmación analizada</h2><p id="analyzed-claim" class="claim-text"></p></section>
+          <section class="panel"><div class="section-heading"><h2>Explicación del modelo</h2><button id="copy-explanation" class="text-button" type="button">Copiar</button></div><p id="explanation"></p></section>
+          <section class="panel"><h2>Evidencias externas</h2><ul id="evidence"></ul><p id="no-evidence" class="muted">No se recuperaron evidencias externas para este análisis.</p></section>
+          <section class="panel"><h2>Información técnica</h2><dl class="technical"><dt>Motor</dt><dd id="engine"></dd><dt>Modelo</dt><dd id="model"></dd><dt>Modalidad</dt><dd>Texto</dd><dt>Tiempo (medido localmente)</dt><dd id="duration"></dd><dt>Solicitud</dt><dd><span id="request-id"></span> <button id="copy-id" class="text-button" type="button">Copiar</button></dd><dt>Calibración</dt><dd id="technical-calibration"></dd><dt>Fecha local</dt><dd id="date"></dd></dl></section>
+          <details class="panel limitations"><summary>Limitaciones del análisis</summary><ul id="limitations"></ul></details>
+          <p class="disclaimer">El resultado es orientativo y no sustituye la verificación factual.</p>
+        </div>
+        <div class="result-actions"><button id="expand-result" class="secondary compact-only" type="button">Ampliar análisis</button><button id="copy-result" class="secondary expanded-only" type="button">Copiar resultado completo</button><button id="new-analysis" class="text-button" type="button">Nuevo análisis</button><button id="collapse-result" class="text-button expanded-only" type="button">Contraer interfaz</button></div>
+      </section>
+    </section>
+    <section id="settings-view" hidden><h1>Configuración</h1><p class="muted">Personaliza la apariencia y comprueba el servicio local.</p><div class="panel"><h2>Apariencia</h2><label for="theme">Tema</label><select id="theme"><option value="dark">Oscuro</option><option value="light">Claro</option><option value="system">Sistema</option></select></div><div class="panel"><h2>Conexión</h2><p id="settings-connection"></p><button id="recheck" class="secondary" type="button">Comprobar conexión</button></div><div class="panel"><h2>Acerca de FakeLens</h2><p>Proyecto de investigación para apoyar la verificación humana de información.</p><p id="settings-version" class="muted"></p></div></section>
+  </main><div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+</body>
 </html>

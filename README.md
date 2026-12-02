@@ -6,7 +6,7 @@ Prototipo de tesis para apoyar la verificación humana de afirmaciones en españ
 
 El primer corte implementa una extensión Chrome Manifest V3 con entrada manual de texto y una API local en FastAPI. El servicio carga, si existe, una línea base TF-IDF + regresión logística entrenada con datos autorizados. No se incluye un corpus ni un modelo preentrenado: sin un artefacto entrenado, el servicio informa claramente que el análisis no está disponible en vez de inventar una conclusión.
 
-La integración con X, recuperación de evidencias, análisis de imágenes/video y explicaciones del modelo aún no están implementados. No se extrae contenido de X; el adaptador futuro deberá usar exclusivamente un mecanismo cuyo acceso y uso estén autorizados.
+La extensión puede capturar el texto seleccionado o el texto de la primera publicación visible mediante una acción explícita del usuario. Con Groq, el backend solicita una búsqueda web y presenta los enlaces devueltos como fuentes para revisión; la línea base local no recupera fuentes ni ofrece explicaciones. El análisis de imágenes o video aún no está implementado.
 
 ## Requisitos
 
@@ -37,7 +37,7 @@ GROQ_API_KEY=tu_clave_de_groq
 GROQ_MODEL=openai/gpt-oss-20b
 ```
 
-La clave se lee únicamente desde el backend y nunca se incluye en la extensión. Reinicia Uvicorn después de cambiar el archivo `.env`. `/v1/analyze` devolverá un modelo con nombre `groq/...` cuando la consulta externa esté activa; si no hay clave configurada, conserva el modelo local como respaldo. La interfaz muestra una explicación breve y un porcentaje orientativo generado por Groq; ese porcentaje no es una probabilidad calibrada ni una evidencia.
+La clave se lee únicamente desde el backend y nunca se incluye en la extensión. Reinicia Uvicorn después de cambiar el archivo `.env`. `/v1/analyze` devolverá un modelo con nombre `groq/...` cuando la consulta externa esté activa; si no hay clave configurada, conserva el modelo local como respaldo. Con Groq, cada análisis realiza primero una búsqueda web mediante `browser_search` y después una segunda petición con salida estructurada. El modelo intenta contrastar la afirmación con fuentes oficiales y periodísticas; si no se recuperan enlaces utilizables, devuelve información insuficiente. Las URL aparecen en la vista ampliada y deben comprobarse manualmente: su presencia no garantiza que sean fiables, pertinentes o que respalden el veredicto. La explicación y el porcentaje son orientativos, no una probabilidad calibrada ni una verificación factual. La búsqueda depende de la disponibilidad, los límites y las tarifas de Groq; puede tardar más que el clasificador local. La afirmación se envía a Groq y su servicio de búsqueda externo.
 
 Los artefactos `joblib` deben generarse localmente a partir de datos confiables: cargar un archivo joblib no confiable puede ejecutar código.
 
@@ -81,8 +81,16 @@ npm install
 npm run build
 ```
 
-En Chrome abre `chrome://extensions`, activa el modo de desarrollador, elige **Cargar descomprimida** y selecciona `extension`. Abre la extensión, pega manualmente una afirmación y solicita el análisis. La extensión solo se comunica con `http://127.0.0.1:8000`; no tiene permisos de lectura sobre X ni sobre otras páginas.
+En Chrome abre `chrome://extensions`, activa el modo de desarrollador, elige **Cargar descomprimida** y selecciona `extension`. Abre la extensión, pega manualmente una afirmación y solicita el análisis. La extensión consulta el backend en `http://127.0.0.1:8000`. Para capturar texto utiliza `activeTab` y `scripting` tras una acción del usuario, con acceso declarado a X y Twitter.
 
+
+## Interfaz compacta y ampliada
+
+FakeLens abre siempre en modo compacto. Pega una afirmación de hasta 2000 caracteres o usa **Capturar publicación** en la pestaña activa y pulsa **Analizar**. El botón de ampliación abre los detalles dentro del mismo popup; contraer o ampliar conserva el texto y el resultado sin volver a consultar la API. Un nuevo análisis vuelve al formulario.
+
+La vista ampliada muestra la explicación disponible, las evidencias recibidas, las limitaciones y los datos técnicos; permite copiar el resultado o el identificador. El indicador de conexión consulta `/healthz`. En **Configuración** puedes elegir el tema oscuro, claro o del sistema y volver a comprobar la conexión. Solo se guarda localmente la preferencia de tema; las afirmaciones y resultados permanecen en memoria mientras el popup está abierto.
+
+La puntuación de Groq es una estimación orientativa del modelo. La línea base TF-IDF devuelve la puntuación de la clase predicha, no un porcentaje de veracidad, y no realiza búsqueda web. La interfaz indica la calibración proporcionada por la API y no presenta el resultado como una verificación factual. Las evidencias solo se muestran si el backend las devuelve.
 ## Pruebas
 
 Desde la raíz:
