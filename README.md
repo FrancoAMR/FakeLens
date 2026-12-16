@@ -6,11 +6,7 @@ Prototipo de tesis para apoyar la verificación humana de afirmaciones en españ
 
 El primer corte implementa una extensión Chrome Manifest V3 con entrada manual de texto y una API local en FastAPI. El servicio carga, si existe, una línea base TF-IDF + regresión logística entrenada con datos autorizados. No se incluye un corpus ni un modelo preentrenado: sin un artefacto entrenado, el servicio informa claramente que el análisis no está disponible en vez de inventar una conclusión.
 
-<<<<<<< Updated upstream
-La extensión puede capturar el texto seleccionado o el texto de la primera publicación visible mediante una acción explícita del usuario. Con Groq, el backend solicita una búsqueda web y presenta los enlaces devueltos como fuentes para revisión; la línea base local no recupera fuentes ni ofrece explicaciones. El análisis de imágenes o video aún no está implementado.
-=======
 La extensión permite capturar texto seleccionado o la primera publicación visible en X mediante la pestaña activa. Groq puede proporcionar una explicación textual; el clasificador local no la proporciona. La recuperación de evidencias y el análisis de imágenes o video aún no están implementados.
->>>>>>> Stashed changes
 
 ## Requisitos
 
@@ -87,9 +83,6 @@ npm install
 npm run build
 ```
 
-<<<<<<< Updated upstream
-En Chrome abre `chrome://extensions`, activa el modo de desarrollador, elige **Cargar descomprimida** y selecciona `extension`. Abre la extensión, pega manualmente una afirmación y solicita el análisis. La extensión consulta el backend en `http://127.0.0.1:8000`. Para capturar texto utiliza `activeTab` y `scripting` tras una acción del usuario, con acceso declarado a X y Twitter.
-=======
 En Chrome abre `chrome://extensions`, activa el modo de desarrollador, elige **Cargar descomprimida** y selecciona `extension`. Abre la extensión, pega manualmente una afirmación y solicita el análisis. La extensión consulta la API local en `http://127.0.0.1:8000` y usa `activeTab` y `scripting` para capturar texto únicamente cuando se solicita.
 
 ## Interfaz
@@ -99,7 +92,6 @@ El popup se abre en modo compacto. **Ampliar análisis** o el botón de la cabec
 En Configuración se puede elegir tema oscuro, claro o del sistema; solo se guarda esa preferencia localmente. El modo vuelve a compacto al abrir el popup. La puntuación de Groq es una estimación orientativa, mientras que la del clasificador local corresponde a la clase predicha; ninguna equivale a una verificación factual.
 
 Tras recompilar, en `chrome://extensions` pulsa **Actualizar** en FakeLens y vuelve a abrir el popup.
->>>>>>> Stashed changes
 
 
 ## Interfaz compacta y ampliada
