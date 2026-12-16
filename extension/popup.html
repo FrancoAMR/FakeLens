@@ -1,6 +1,7 @@
 ﻿<!doctype html>
 <html lang="es">
 <head>
+<<<<<<< Updated upstream
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>FakeLens</title>
@@ -45,3 +46,39 @@
   </main><div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 </body>
 </html>
+=======
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FakeLens</title><link rel="stylesheet" href="popup.css"><script src="dist/popup.js" defer></script>
+</head>
+<body data-mode="compact">
+  <header class="header">
+    <div class="brand"><img src="icons/logo.svg" alt="" width="28" height="28"><div><strong>FakeLens</strong><span class="expanded-only subtitle">Intelligent Misinformation Detection</span></div></div>
+    <div class="header-actions"><span id="connection" class="connection checking" role="status" aria-label="Comprobando conexión" title="Comprobando conexión"><span class="dot"></span><span class="expanded-only" id="connection-text">Comprobando conexión</span></span><span id="version" class="expanded-only version"></span><button class="icon-button expanded-only" id="settings-button" type="button" aria-label="Abrir configuración" title="Configuración"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/></svg></button><button class="icon-button" id="mode-button" type="button" aria-label="Ampliar interfaz" aria-expanded="false" title="Ampliar interfaz"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="mode-icon" d="M15 3h6v6M21 3l-7 7M9 21H3v-6M3 21l7-7"/></svg></button></div>
+  </header>
+  <nav class="expanded-only tabs" aria-label="Secciones"><button type="button" id="analysis-tab" class="selected" aria-current="page">Análisis</button><button type="button" id="settings-tab">Configuración</button></nav>
+  <main>
+    <section id="analysis-view">
+      <form id="analysis-form" novalidate>
+        <div class="expanded-only intro"><h1>Analizar contenido</h1><p>Examina una afirmación o captura una publicación visible.</p></div>
+        <label class="sr-only" for="claim">Afirmación para analizar</label><textarea id="claim" maxlength="2000" rows="4" placeholder="Escribe o pega una afirmación…"></textarea>
+        <div class="form-meta expanded-only"><span id="counter">0 / 2000</span><button class="text-button" type="button" id="clear">Limpiar</button></div>
+        <div class="form-actions"><button id="analyze" class="primary" type="submit">Analizar</button><button id="capture" class="secondary" type="button">Capturar publicación</button></div>
+        <p class="notice">Sistema experimental. Verifica con fuentes independientes.</p>
+      </form>
+      <div id="loading" class="loading" role="status" hidden><span class="spinner"></span><span>Analizando contenido…</span><small id="elapsed"></small></div>
+      <div id="error" class="error" role="alert" hidden></div>
+      <section id="result" aria-live="polite" hidden>
+        <div class="expanded-only claim-box"><span class="eyebrow">AFIRMACIÓN ANALIZADA</span><p id="analyzed-claim"></p></div>
+        <div class="score-card"><div class="gauge-wrap expanded-only"><svg viewBox="0 0 120 70" aria-hidden="true"><path class="gauge-track" d="M10 60 A50 50 0 0 1 110 60" pathLength="100"/><path id="gauge" class="gauge-value" d="M10 60 A50 50 0 0 1 110 60" pathLength="100"/></svg></div><div class="score-number" id="score"></div><div id="score-label" class="score-label"></div><div class="compact-only progress" aria-hidden="true"><span id="progress-fill"></span></div><div id="classification" class="classification"></div><div id="calibration" class="expanded-only calibration"></div></div>
+        <div class="summary compact-only"><h2>Resumen</h2><p id="compact-explanation"></p></div><p id="compact-model" class="compact-only model-line"></p><p class="compact-only notice result-notice">Puntuación orientativa; no es una verificación factual.</p>
+        <div class="expanded-only detail-card"><h2>Explicación del modelo</h2><p id="explanation"></p><button type="button" class="text-button" id="copy-explanation">Copiar explicación</button></div>
+        <div class="expanded-only detail-card"><h2>Evidencias externas</h2><ul id="evidence"></ul><p id="no-evidence">No se recuperaron evidencias externas para este análisis.</p></div>
+        <div class="expanded-only detail-card"><h2>Información técnica</h2><dl id="technical"></dl><button type="button" class="text-button" id="copy-id">Copiar identificador</button></div>
+        <details class="expanded-only detail-card"><summary>Limitaciones del análisis</summary><ul id="limitations"></ul></details>
+        <div class="result-actions"><button type="button" id="expand-result" class="primary compact-only">Ampliar análisis</button><button type="button" id="copy-result" class="secondary expanded-only">Copiar resultado completo</button><button type="button" id="new-analysis" class="text-button">Nuevo análisis</button><button type="button" id="collapse-result" class="text-button expanded-only">Contraer interfaz</button></div>
+      </section>
+    </section>
+    <section id="settings-view" hidden><h1>Configuración</h1><p class="muted">Personaliza la apariencia de FakeLens.</p><div class="detail-card"><label for="theme">Tema</label><select id="theme"><option value="dark">Oscuro</option><option value="light">Claro</option><option value="system">Sistema</option></select></div><div class="detail-card"><h2>Conexión</h2><p id="settings-connection"></p><button id="recheck" type="button" class="secondary">Comprobar conexión</button></div><div class="detail-card"><h2>Acerca de FakeLens</h2><p>Proyecto de investigación sobre detección de desinformación. Los resultados requieren verificación independiente.</p><p id="settings-version" class="muted"></p></div></section>
+  </main><div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+</body></html>
+>>>>>>> Stashed changes
