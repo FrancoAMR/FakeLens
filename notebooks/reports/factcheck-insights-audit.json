@@ -1,0 +1,54 @@
+{
+  "claim_review": {
+    "total": 257877,
+    "claimReviewed": 257437,
+    "reviewRating.alternateName": 255721,
+    "itemReviewed.firstAppearance.url": 18986
+  },
+  "media_review": {
+    "total": 2986,
+    "itemReviewed.contentUrl": 2986,
+    "mediaAuthenticityCategory": 2986
+  },
+  "media_types": {
+    "VideoObject": 991,
+    "ImageObject": 1110,
+    "MediaReviewItem": 870,
+    "AudioObject": 15
+  },
+  "id_comparison": [
+    {
+      "tipo": "claimReviews",
+      "CSV": 257877,
+      "JSON": 257877,
+      "IDs CSV únicos": 257877,
+      "IDs JSON únicos": 257877,
+      "CSV sin ID": 0,
+      "JSON sin ID": 0,
+      "duplicados CSV": 0,
+      "duplicados JSON": 0,
+      "solo CSV": 0,
+      "solo JSON": 0,
+      "IDs equivalentes": true
+    },
+    {
+      "tipo": "mediaReviews",
+      "CSV": 2986,
+      "JSON": 2986,
+      "IDs CSV únicos": 2986,
+      "IDs JSON únicos": 2986,
+      "CSV sin ID": 0,
+      "JSON sin ID": 0,
+      "duplicados CSV": 0,
+      "duplicados JSON": 0,
+      "solo CSV": 0,
+      "solo JSON": 0,
+      "IDs equivalentes": true
+    }
+  ],
+  "input_sha256": {
+    "02-fact_check_insights.json": "d48eb9874957aa7583f426f6f0637b0dba1db9a1a9629bc475ccee5761284399",
+    "04-claim_review.csv": "32b3fae4ed16aeeee35a3523c441427f21daeff95048db3a0a6db2e0e348b73b",
+    "03-media_review.csv": "342af9f2b6363a89350449dc0e896756e4017e6998e42c03c62c12f886a5f4bd"
+  }
+}

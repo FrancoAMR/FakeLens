@@ -1,0 +1,88 @@
+{
+  "dataset": "ISOT True.csv + Fake.csv",
+  "seed": 42,
+  "labels": {
+    "True.csv": "supported",
+    "Fake.csv": "refuted_misleading"
+  },
+  "class_counts": {
+    "supported": 21195,
+    "refuted_misleading": 17900
+  },
+  "counts": {
+    "rows_after_empty_filter": 44889,
+    "rows_after_dedup": 39095
+  },
+  "split_sizes": {
+    "train": 27366,
+    "validation": 5864,
+    "test": 5865
+  },
+  "validation": {
+    "accuracy": 0.9897680763983628,
+    "macro_f1": 0.9896931424947657,
+    "classification_report": {
+      "refuted_misleading": {
+        "precision": 0.9899216125419933,
+        "recall": 0.9877094972067039,
+        "f1-score": 0.9888143176733781,
+        "support": 2685.0
+      },
+      "supported": {
+        "precision": 0.9896389324960754,
+        "recall": 0.9915067631330607,
+        "f1-score": 0.9905719673161534,
+        "support": 3179.0
+      },
+      "accuracy": 0.9897680763983628,
+      "macro avg": {
+        "precision": 0.9897802725190343,
+        "recall": 0.9896081301698822,
+        "f1-score": 0.9896931424947657,
+        "support": 5864.0
+      },
+      "weighted avg": {
+        "precision": 0.9897683656344262,
+        "recall": 0.9897680763983628,
+        "f1-score": 0.9897671771915197,
+        "support": 5864.0
+      }
+    }
+  },
+  "test": {
+    "accuracy": 0.9884057971014493,
+    "macro_f1": 0.9883128629189839,
+    "classification_report": {
+      "refuted_misleading": {
+        "precision": 0.9924727135867519,
+        "recall": 0.982122905027933,
+        "f1-score": 0.987270685136653,
+        "support": 2685.0
+      },
+      "supported": {
+        "precision": 0.9850374064837906,
+        "recall": 0.9937106918238994,
+        "f1-score": 0.989355040701315,
+        "support": 3180.0
+      },
+      "accuracy": 0.9884057971014493,
+      "macro avg": {
+        "precision": 0.9887550600352712,
+        "recall": 0.9879167984259162,
+        "f1-score": 0.9883128629189839,
+        "support": 5865.0
+      },
+      "weighted avg": {
+        "precision": 0.9884412938787523,
+        "recall": 0.9884057971014493,
+        "f1-score": 0.9884008216576463,
+        "support": 5865.0
+      }
+    }
+  },
+  "limitations": [
+    "ISOT contiene dos clases; insufficient no está entrenada.",
+    "El corpus está en inglés, mientras que la interfaz de FakeLens está orientada al español.",
+    "Las métricas no representan desempeño sobre tweets actuales ni verificación factual."
+  ]
+}
