@@ -1,0 +1,13 @@
+**
+!requirements-prod.lock
+!app/
+app/**
+!app/__init__.py
+!app/main.py
+!app/access.py
+!app/guard.py
+!app/operations.py
+!app/groq_client.py
+!app/provider.py
+!app/search.py
+!app/schemas.py

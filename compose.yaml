@@ -1,0 +1,83 @@
+name: fakelens
+x-logging: &bounded
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  api:
+    image: fakelens-api:${RELEASE_ID:?Define RELEASE_ID}
+    build: ./backend
+    user: "10001:10001"
+    env_file:
+      - path: ${API_ENV_FILE:-/etc/fakelens/api.env}
+        format: raw
+    environment:
+      FAKELENS_MODE: remote
+      FAKELENS_DB: /state/access.sqlite3
+      FORWARDED_ALLOW_IPS: 172.30.91.2
+    networks:
+      private:
+        ipv4_address: 172.30.91.3
+    volumes:
+      - state:/state
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,noexec,nosuid,nodev
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 1g
+    memswap_limit: 1g
+    cpus: "0.80"
+    pids_limit: 128
+    restart: unless-stopped
+    stop_grace_period: 90s
+    logging: *bounded
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,json; assert json.load(urllib.request.urlopen('http://api:8000/healthz',timeout=3))['model_ready']"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+  caddy:
+    image: caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "80:80"
+      - "443:443"
+    networks:
+      private:
+        ipv4_address: 172.30.91.2
+    environment:
+      WEB_DOMAIN: ${WEB_DOMAIN:?Define WEB_DOMAIN}
+      API_DOMAIN: ${API_DOMAIN:?Define API_DOMAIN}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./web:/srv/web:ro
+      - certs:/data
+      - config:/config
+    mem_limit: 256m
+    memswap_limit: 256m
+    cpus: "0.20"
+    pids_limit: 128
+    restart: unless-stopped
+    logging: *bounded
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "-", "http://caddy:8081/ready"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+networks:
+  private:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.30.91.0/24
+          ip_range: 172.30.91.128/25
+volumes:
+  state:
+  certs:
+  config:

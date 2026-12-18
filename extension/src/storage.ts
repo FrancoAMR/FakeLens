@@ -183,3 +183,13 @@ export function deleteHistory(id?: string) {
     return request(id === undefined ? store.clear() : store.delete(id));
   });
 }
+
+
+export function purgeLocalData(): Promise<void> {
+  return write(["session", "history"], async (tx) => {
+    await request(tx.objectStore("history").clear());
+    await request(tx.objectStore("session").clear());
+    // Invalidate delayed writes and results from all other open views.
+    await request(tx.objectStore("session").put(empty(crypto.randomUUID()), "current"));
+  });
+}

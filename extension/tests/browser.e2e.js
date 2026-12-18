@@ -72,6 +72,11 @@ test("MV3: reopen, stop worker, synchronize views and browse immutable history",
   popup = await open();
   await popup.waitForFunction(() => document.querySelector("#claim").value === "Borrador de prueba");
   await popup.click("#analyze");
+  assert.equal(await popup.textContent("#review-text"), "Borrador de prueba");
+  await popup.click('#confirm-send [value="cancel"]');
+  assert.equal(submissions, 0);
+  await popup.click("#analyze");
+  await popup.click("#confirm-analysis");
   const first = await nextJob(1);
   assert.equal(first.claim, "Borrador de prueba");
   await popup.close();
@@ -105,6 +110,7 @@ test("MV3: reopen, stop worker, synchronize views and browse immutable history",
   await other.fill("#claim", "Segunda afirmación");
   await popup.waitForFunction(() => document.querySelector("#claim").value === "Segunda afirmación");
   await Promise.all([other, popup].map((page) => page.evaluate(() => document.querySelector("#analysis-form").requestSubmit())));
+  await Promise.all([other, popup].map((page) => page.click("#confirm-analysis")));
   const second = await nextJob(2);
   await popup.waitForSelector("#loading");
   await other.waitForSelector("#loading");
@@ -142,6 +148,7 @@ test("MV3: reopen, stop worker, synchronize views and browse immutable history",
   await recovered.click("#new-analysis");
   await recovered.fill("#claim", "Interrumpida");
   await recovered.click("#analyze");
+  await recovered.click("#confirm-analysis");
   const third = await nextJob(3);
   await popup.click("#clear-history");
   await popup.click('#delete-dialog [value="delete"]');
@@ -156,6 +163,7 @@ test("MV3: reopen, stop worker, synchronize views and browse immutable history",
   assert.equal(await recovered.textContent("#analyze"), "Reintentar");
   assert.equal(submissions, 3);
   await recovered.click("#analyze");
+  await recovered.click("#confirm-analysis");
   (await nextJob(4)).ready.resolve(result);
   await popup.waitForSelector(".history-item");
   await recovered.waitForSelector("#result");
@@ -181,11 +189,21 @@ test("MV3: reopen, stop worker, synchronize views and browse immutable history",
   await recovered.waitForSelector("#capture-source");
   assert.match(await recovered.textContent("#capture-source"), /X · @demo/);
   await recovered.click("#analyze");
+  await recovered.click("#confirm-analysis");
   (await nextJob(5)).ready.resolve(result);
   await recovered.waitForSelector("#expand-result");
   await recovered.click("#expand-result");
   assert.match(await recovered.textContent("#technical"), /https:\/\/x.com\/demo\/status\/123/);
   assert.doesNotMatch(await recovered.textContent("#technical"), /tracking/);
   assert.equal(submissions, 5);
+  await recovered.click("#settings-tab");
+  await recovered.click("#purge");
+  await recovered.click('#purge-dialog [value="purge"]');
+  await recovered.waitForSelector("#claim");
+  assert.equal(await recovered.inputValue("#claim"), "");
+  await recovered.click("#mode-button");
+  await recovered.click("#history-tab");
+  assert.equal(await recovered.locator(".history-item").count(), 0);
+  assert.equal(await recovered.inputValue("#theme"), "dark");
   assert.deepEqual(errors, []);
 });

@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>FakeLens · Verificación de afirmaciones para Chrome</title>
+  <meta name="description" content="Contrasta el texto de publicaciones en X con fuentes web. Extensión experimental de Chrome para evaluación académica.">
+  <link rel="icon" href="logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header><div class="wrap bar">
+  <a class="brand" href="./"><img src="logo.svg" width="36" height="36" alt="">FakeLens</a>
+  <nav aria-label="Principal"><a href="#proceso">Cómo funciona</a><a href="#instalar">Instalación</a><a href="#ayuda">Ayuda</a></nav>
+</div></header>
+<main>
+  <div class="wrap hero">
+    <div>
+      <p class="eyebrow">Extensión de Chrome · Evaluación académica</p>
+      <h1>Antes de compartir,<br><em>contrasta.</em></h1>
+      <p class="lead">Analiza el texto de una publicación de X y compara su afirmación con fuentes web. FakeLens explica su valoración para que puedas revisarla por tu cuenta.</p>
+      <div class="actions"><a class="button" href="downloads/FakeLens-v0.2.0.zip" download><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>Descargar extensión</a><a href="#instalar">Ver instrucciones ↓</a></div>
+      <p class="meta">ZIP · v0.2.0 · Para analizar necesitas un token individual.</p>
+    </div>
+    <figure><img src="lens.svg" width="500" height="410" alt="Una lupa conecta una afirmación escrita con tres documentos de referencia."></figure>
+  </div>
+  <section id="proceso"><div class="wrap">
+    <p class="eyebrow">La investigación</p><h2>Del texto a las fuentes</h2>
+    <p class="intro">Estudiamos cómo una explicación acompañada de evidencias puede apoyar la verificación humana de afirmaciones en español.</p>
+    <ol class="flow">
+      <li><h3>Revisa el texto</h3><p>Captura una publicación visible, selecciona un fragmento o escribe hasta 2.000 caracteres. Edita el texto y confirma el envío.</p></li>
+      <li><h3>Contrasta la afirmación</h3><p>Tavily busca hasta cinco fuentes web. Groq analiza sus fragmentos y explica si respaldan o contradicen la afirmación, o si faltan evidencias.</p></li>
+      <li><h3>Examina las fuentes</h3><p>Amplía el resultado para consultar los enlaces y las limitaciones. Puedes cerrar el panel durante el análisis y volver al historial en este navegador.</p></li>
+    </ol>
+    <aside><strong>Solo se analiza texto.</strong> No se procesan imágenes, audio ni video. Las fuentes pueden ser incompletas y la IA puede equivocarse. El porcentaje es orientativo, no una probabilidad de verdad. Si falta evidencia, no se asigna porcentaje.</aside>
+  </div></section>
+  <section id="instalar"><div class="wrap split">
+    <div><p class="eyebrow">Guía de instalación</p><h2>Configura Chrome</h2>
+      <p>Usa Chrome actualizado en una computadora que permita el modo desarrollador. Esta versión se instala manualmente, fuera de Chrome Web Store.</p>
+      <div class="hash"><a href="downloads/FakeLens-v0.2.0.zip.sha256">SHA-256 · v0.2.0 ↓</a><code id="checksum">3216faf9a3509853cce969727db85a08e9d7bf719b277300292c32f9c6bb0c86</code></div>
+    </div>
+    <ol class="steps">
+      <li><h3>Descarga y verifica el ZIP</h3><p>En PowerShell, dentro de Descargas, ejecuta <code>Get-FileHash .\FakeLens-v0.2.0.zip -Algorithm SHA256</code>. Compara el valor con el de esta página. Si difiere, no lo instales.</p></li>
+      <li><h3>Extrae la carpeta</h3><p>Usa «Extraer todo» y conserva la carpeta en una ubicación permanente. Debe contener <code>manifest.json</code>.</p></li>
+      <li><h3>Carga la extensión</h3><p>Abre <code>chrome://extensions</code>, activa «Modo desarrollador», pulsa «Cargar descomprimida» y elige la carpeta extraída. Fija FakeLens desde el menú de extensiones.</p></li>
+      <li><h3>Activa tu acceso</h3><p>Abre FakeLens → «Configurar acceso de evaluación». Pega el token que recibiste en privado y pulsa «Guardar en esta sesión». Se valida al analizar. Vuelve a introducirlo cuando reinicies Chrome.</p></li>
+      <li><h3>Prueba con una afirmación pública</h3><p>Abre una publicación en X, pulsa «Capturar publicación», revisa el texto y elige «Analizar» → «Enviar y analizar». No incluyas datos sensibles.</p></li>
+    </ol>
+  </div></section>
+  <section id="ayuda"><div class="wrap split">
+    <div><p class="eyebrow">Ayuda</p><h2>Preguntas frecuentes</h2></div>
+    <div>
+      <details><summary>No puedo cargar la extensión</summary><p>Selecciona la carpeta con el manifiesto, no el ZIP. Si Chrome está administrado por tu institución, consulta al administrador.</p></details>
+      <details><summary>¿Por qué no se captura la publicación?</summary><p>Abre el post individual y selecciona su texto. Si X cambió su interfaz o solo muestra una imagen, pega manualmente una afirmación textual.</p></details>
+      <details><summary>Mi acceso no funciona</summary><p>Amplía la interfaz y revisa Configuración. Si el token venció o fue revocado, solicita otro al responsable de la evaluación. No compartas tu token.</p></details>
+      <details><summary>¿Qué hago si hay un límite o una interrupción?</summary><p>Respeta el tiempo indicado y evita envíos repetidos. Comprueba la conexión en Configuración. Si reiniciaste Chrome, vuelve a introducir tu token para consultar una operación pendiente. El resultado temporal puede haber caducado.</p></details>
+      <details><summary>¿Dónde se guardan mis análisis?</summary><p>En el perfil local de Chrome. Puedes borrar el historial o usar «Borrar todos los datos locales» en Configuración. Consulta la <a href="privacidad.html">política de privacidad</a>.</p></details>
+    </div>
+  </div></section>
+</main>
+<footer><div class="wrap bar"><strong>FakeLens · Proyecto de tesis</strong><a href="privacidad.html">Privacidad</a><span>Enlace al repositorio pendiente de revisión de derechos.</span></div></footer>
+</body></html>

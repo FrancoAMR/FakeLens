@@ -2,6 +2,9 @@ import { transition, type Command, type Running } from "./analysis.js";
 import { runOperation } from "./operations.js";
 import { CHANNEL, finish, readCurrent, updateCurrent } from "./storage.js";
 
+import { sessionToken } from "./access.js";
+import { requiresAccess } from "./config.js";
+
 const channel = new BroadcastChannel(CHANNEL);
 const alarmPrefix = "recover:";
 const inFlight = new Set<string>();
@@ -13,8 +16,15 @@ async function follow(job: Running, submit: boolean): Promise<void> {
   try {
     // A wake-up for a suspended worker, not a keep-alive. Only pending jobs
     // need one; the popup and browser startup also recover independently.
+    const token = await sessionToken();
+    if (requiresAccess && !token) {
+      // A new browser session loses its token. Never resubmit the claim.
+      await chrome.alarms.clear(name);
+      channel.postMessage("access-needed");
+      return;
+    }
     await chrome.alarms.create(name, { periodInMinutes: 1 });
-    const outcome = await runOperation(job, submit);
+    const outcome = await runOperation(job, submit, token);
     const { changed } = await finish(outcome);
     if (changed) channel.postMessage(outcome.status === "completed" ? "completed" : "current");
     await chrome.alarms.clear(name);

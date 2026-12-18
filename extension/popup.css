@@ -39,3 +39,12 @@
 #delete-dialog h2 {font-size:15px}
 #delete-dialog p {margin:10px 0 16px;color:var(--muted)}
 #delete-dialog .primary {background:#b53535;border-color:#b53535}
+
+#access-needed {width:100%;margin-bottom:12px}
+#access-token {width:100%;padding:10px;margin:10px 0;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text)}
+#access-status {margin:0 0 12px}
+#confirm-send,#purge-dialog {width:min(400px,92vw);padding:18px;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow)}
+dialog::backdrop {background:#0009}
+dialog p {margin:12px 0;color:var(--muted)}
+#review-text {max-height:180px;overflow:auto;padding:10px;background:var(--bg);color:var(--text);white-space:pre-wrap;overflow-wrap:anywhere}
+#purge {margin:12px 0}

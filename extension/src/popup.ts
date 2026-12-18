@@ -1,7 +1,9 @@
 import { API, isRecord, origin, type Capture, type Command, type Completed, type Current } from "./analysis.js";
 import { setupHistory } from "./history.js";
 import { renderResult } from "./result.js";
-import { CHANNEL, readCurrent, readSnapshot, storageError } from "./storage.js";
+import { sessionToken, saveAccess } from "./access.js";
+import { requiresAccess } from "./config.js";
+import { CHANNEL, purgeLocalData, readCurrent, readSnapshot, storageError } from "./storage.js";
 import { $, toast } from "./ui.js";
 
 type Connection = "checking" | "ready" | "unavailable" | "offline";
@@ -26,7 +28,7 @@ let revision = 0;
 
 const connectionLabels: Record<Connection, string> = {
   checking: "Comprobando conexión",
-  ready: "Conectado y preparado",
+  ready: "Servicio conectado",
   unavailable: "Conectado · modelo no disponible",
   offline: "Backend desconectado",
 };
@@ -53,6 +55,7 @@ function setMode(mode: "compact" | "expanded"): void {
 }
 function setView(next: View): void {
   view = next;
+  if (next !== "settings") $<HTMLInputElement>("access-token").value = "";
   if (next !== "snapshot") snapshot = undefined;
   const tabName = next === "snapshot" ? "history" : next;
   $("analysis-view").hidden = next !== "analysis" && next !== "snapshot";
@@ -159,7 +162,7 @@ function clearError(): void {
 function updateInput(): void {
   $("counter").textContent = `${claim.value.length} / 2000`;
   $("capture-source").hidden = !capture;
-  $("capture-source").textContent = capture ? origin({ text: claim.value, capture }) : "";
+  $("capture-source").textContent = capture ? origin({ text: claim.value, capture }) + (capture.truncated ? " · Texto recortado a 2.000 caracteres" : "") : "";
 }
 
 function render(): void {
@@ -224,6 +227,8 @@ async function send(command: Command): Promise<void> {
   else if (!pending) await sync();
 }
 channel.onmessage = async ({ data }) => {
+  if (data === "purged") return location.reload();
+  if (data === "access-needed") void updateAccess();
   if (data === "storage-error") return storageFailed();
   if (data === "current" || data === "completed") void sync();
   if (data === "history" || data === "completed") {
@@ -271,8 +276,24 @@ form.addEventListener("submit", async (event) => {
   const button = $<HTMLButtonElement>("analyze");
   if (button.disabled) return;
   button.disabled = true;
-  await send({ action: "start", id: current.id, draft: { text: claim.value, capture } });
-  button.disabled = false;
+  const id = current.id;
+  const draft = { text: claim.value, capture };
+  try {
+    if (requiresAccess && !await sessionToken()) {
+      openAccess();
+      return;
+    }
+    const dialog = $<HTMLDialogElement>("confirm-send");
+    $("review-text").textContent = draft.text.trim();
+    dialog.returnValue = "cancel";
+    const choice = new Promise<void>((resolve) => dialog.addEventListener("close", () => resolve(), { once: true }));
+    dialog.showModal();
+    await choice;
+    $("review-text").textContent = "";
+    if (dialog.returnValue === "send" && current?.id === id && claim.value === draft.text && !form.hidden)
+      await send({ action: "start", id, draft });
+  } catch { storageFailed(); }
+  finally { button.disabled = false; }
 });
 
 $("capture").addEventListener("click", async () => {
@@ -319,7 +340,7 @@ function readVisibleTweet(): Capture | null {
       });
   const text = selected || article?.querySelector<HTMLElement>("[data-testid='tweetText']")?.innerText.trim();
   if (!text) return null;
-  const data: Capture = { kind: selected ? "selection" : "post", text: text.slice(0, 2000) };
+  const data: Capture = { kind: selected ? "selection" : "post", text: text.slice(0, 2000), truncated: text.length > 2000 };
   if (isX) {
     data.platform = "X";
     const link = article?.querySelector("time")?.closest("a");
@@ -333,3 +354,56 @@ function readVisibleTweet(): Capture | null {
   }
   return data;
 }
+
+
+function openAccess(): void {
+  setMode("expanded");
+  setView("settings");
+  $<HTMLInputElement>("access-token").focus();
+}
+
+async function updateAccess(): Promise<void> {
+  if (!requiresAccess) return;
+  $("access-card").hidden = false;
+  const token = await sessionToken();
+  $("access-needed").hidden = Boolean(token);
+  $("access-status").textContent = token
+    ? "Token guardado. Se validará al consultar. Se olvida al reiniciar Chrome."
+    : "Pega el token recibido por canal privado. Se conservará hasta cerrar Chrome.";
+}
+
+$("access-needed").addEventListener("click", openAccess);
+$("save-access").addEventListener("click", async () => {
+  const input = $<HTMLInputElement>("access-token");
+  try {
+    await saveAccess(input.value.trim());
+    input.value = "";
+    await updateAccess();
+    setView("analysis");
+    await send({ action: "restore" });
+  } catch { $("access-status").textContent = "No se pudo guardar. Verifica los 43 caracteres del token."; }
+});
+$("forget-access").addEventListener("click", async () => {
+  await chrome.storage.session.remove("access");
+  $<HTMLInputElement>("access-token").value = "";
+  await updateAccess();
+});
+chrome.storage.session.onChanged.addListener(() => void updateAccess());
+void updateAccess().catch(storageFailed);
+
+const purgeDialog = $<HTMLDialogElement>("purge-dialog");
+$("purge").addEventListener("click", () => {
+  purgeDialog.returnValue = "cancel";
+  purgeDialog.showModal();
+});
+purgeDialog.addEventListener("close", async () => {
+  if (purgeDialog.returnValue !== "purge") return;
+  try {
+    await chrome.storage.session.clear();
+    await purgeLocalData();
+    localStorage.clear();
+    await chrome.alarms.clearAll();
+    channel.postMessage("purged");
+    location.reload();
+  } catch { storageFailed(); }
+});

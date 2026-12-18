@@ -4,6 +4,7 @@ import os
 from urllib.parse import urlsplit, urlunsplit
 
 import httpx
+from app import provider
 
 logger = logging.getLogger("fakelens.search")
 
@@ -18,7 +19,7 @@ class TavilySearch:
 
     def search(self, claim: str) -> list[dict[str, str]]:
         try:
-            response = httpx.post(
+            response = provider.post(
                 "https://api.tavily.com/search",
                 headers={"Authorization": f"Bearer {self._api_key}"},
                 json={"query": claim, "search_depth": "basic", "max_results": 5,
@@ -32,15 +33,20 @@ class TavilySearch:
                 raise ValueError("Formato de búsqueda incompatible")
         except (httpx.HTTPError, ValueError) as exc:
             status = exc.response.status_code if isinstance(exc, httpx.HTTPStatusError) else None
+            if status in (429, 432, 433):
+                raise provider.SearchLimit(exc.response.headers.get("Retry-After")) from exc
             logger.warning("Tavily búsqueda fallida: tipo=%s estado=%s", type(exc).__name__, status)
             raise SearchError("No se pudo completar la búsqueda web.") from exc
-        logger.info("Tavily búsqueda: créditos=%s; tokens=no informados por proveedor", data.get("usage", {}).get("credits", "no informado") if isinstance(data.get("usage"), dict) else "no informado")
+        credits = data["usage"].get("credits") if isinstance(data.get("usage"), dict) else None
+        logger.info("Tavily búsqueda: créditos=%s", credits if isinstance(credits, (int, float)) else None)
         results, seen = [], set()
         for item in data["results"]:
             if not isinstance(item, dict):
                 continue
             url, title, content = item.get("url"), item.get("title"), item.get("content")
             if not all(isinstance(x, str) for x in (url, title, content)) or not content.strip():
+                continue
+            if len(url) > 2048:
                 continue
             try:
                 parts = urlsplit(url)

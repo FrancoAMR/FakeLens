@@ -13,6 +13,7 @@ from urllib.parse import urlsplit
 
 import httpx
 
+from app import provider
 from app.schemas import AnalysisLabel
 from app.search import TavilySearch, SearchError, context_limit
 
@@ -124,7 +125,7 @@ class GroqAnalyzer:
         self._search = search
         self._model = model
         self._lock = threading.Lock()
-        self._cache: dict[str, tuple[float, tuple[AnalysisLabel, float | None, str, list[str]]]] = {}
+        self._cache: dict[tuple[str, str], tuple[float, tuple[AnalysisLabel, float | None, str, list[str]]]] = {}
         self._rate_limit_until = 0.0
         self._usage: list[dict[str, int]] = []
 
@@ -148,24 +149,22 @@ class GroqAnalyzer:
         stage = "búsqueda" if "tools" in payload else "clasificación"
         logger.info("Groq %s: iniciada", stage)
         try:
-            response = httpx.post(
-            API_URL,
-            headers={"Authorization": f"Bearer {self._api_key}"},
-            json={"model": self._model, **payload},
-            timeout=timeout,
-        )
+            response = provider.post(
+                API_URL,
+                headers={"Authorization": f"Bearer {self._api_key}"},
+                json={"model": self._model, **payload},
+                timeout=timeout,
+            )
             response.raise_for_status()
         except httpx.HTTPStatusError as error:
-            detail = error.response.text.replace(self._api_key, "[REDACTADO]")[:2000]
-            logger.error("Groq %s: HTTP %s; detalle: %s", stage, error.response.status_code, detail)
+            logger.error("Groq %s: HTTP %s", stage, error.response.status_code)
             if error.response.status_code == 429:
-                delay = retry_seconds(error.response.headers.get("Retry-After"))
-                if delay is not None:
-                    self._rate_limit_until = time.monotonic() + delay
+                delay = min(86400, retry_seconds(error.response.headers.get("Retry-After")) or 60)
+                self._rate_limit_until = time.monotonic() + delay
                 raise RateLimitError(delay) from error
             raise
         except httpx.HTTPError as error:
-            logger.error("Groq %s: %s: %s", stage, type(error).__name__, str(error).replace(self._api_key, "[REDACTADO]"))
+            logger.error("Groq %s: %s", stage, type(error).__name__)
             raise
         data = response.json()
         usage = data.get("usage") or {}
@@ -175,7 +174,7 @@ class GroqAnalyzer:
             logger.info("Groq %s tokens: entrada=%s salida=%s total=%s", stage, tokens["prompt_tokens"], tokens["completion_tokens"], tokens["total_tokens"])
         else:
             logger.warning("Groq %s: uso de tokens no informado", stage)
-        logger.info("Groq %s: HTTP %s, campos=%s", stage, response.status_code, list(data))
+        logger.info("Groq %s: HTTP %s", stage, response.status_code)
         message = data["choices"][0]["message"]
         if not isinstance(message, dict) or not isinstance(message.get("content"), str):
             raise ValueError("Respuesta de Groq incompatible.")
@@ -186,7 +185,7 @@ class GroqAnalyzer:
         with self._lock:
             now = time.monotonic()
             self._cache = {key: value for key, value in self._cache.items() if value[0] > now}
-            key = claim.strip()
+            key = (provider.owner.get(), claim.strip())
             if key in self._cache:
                 logger.info("Groq análisis: caché; tokens entrada=0 salida=0 total=0")
                 cached = self._cache[key][1]
@@ -195,7 +194,7 @@ class GroqAnalyzer:
                 raise RateLimitError(math.ceil(self._rate_limit_until - now))
             self._usage = []
             try:
-                result = self._analyze(key)
+                result = self._analyze(key[1])
                 if len(self._cache) >= 128:
                     del self._cache[next(iter(self._cache))]
                 self._cache[key] = (time.monotonic() + 300, result)
@@ -208,6 +207,10 @@ class GroqAnalyzer:
             raise SearchConfigurationError("Configura TAVILY_API_KEY para habilitar la búsqueda web.")
         try:
             documents = self._search.search(claim)
+        except provider.SearchLimit as error:
+            delay = min(86400, retry_seconds(error.retry_after) or 60)
+            self._rate_limit_until = time.monotonic() + delay
+            raise RateLimitError(delay) from error
         except SearchError as error:
             raise SourceRecoveryError("No se pudo completar la búsqueda web.") from error
         if not documents:
@@ -273,6 +276,6 @@ class GroqAnalyzer:
         explanation = result["explanation"]
         if isinstance(percent, bool) or not isinstance(percent, (int, float)) or not math.isfinite(percent) or not 0 <= percent <= 100:
             raise ValueError("Groq devolvió una puntuación inválida.")
-        if not isinstance(explanation, str) or not explanation.strip():
+        if not isinstance(explanation, str) or not explanation.strip() or len(explanation) > 12000:
             raise ValueError("Groq devolvió una explicación inválida.")
         return label, None if label == AnalysisLabel.INSUFFICIENT else float(percent) / 100, explanation.strip(), sources

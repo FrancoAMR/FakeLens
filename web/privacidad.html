@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Privacidad · FakeLens</title>
+  <link rel="icon" href="logo.svg"><link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header><div class="wrap bar"><a class="brand" href="./"><img src="logo.svg" width="36" height="36" alt="">FakeLens</a><a href="./">Volver a la guía</a></div></header>
+<main class="wrap privacy">
+  <p class="eyebrow">Versión 0.2.0 · 18 de diciembre de 2026</p><h1>Privacidad</h1>
+  <p>FakeLens es un prototipo de investigación. Usa solo textos públicos que puedas compartir. No envíes información personal, confidencial ni de terceros sin autorización.</p>
+  <h2>Antes de enviar</h2><p>La web no utiliza analítica, cookies propias ni scripts externos. Al abrir la extensión, se consulta la disponibilidad de la API. La captura solo se ejecuta al solicitarla. El texto y, cuando están disponibles, el autor y enlace de X se guardan en el perfil local junto al borrador, el resultado y las fechas.</p>
+  <h2>Al confirmar un análisis</h2><p>El servidor recibe por HTTPS el texto confirmado, el identificador de operación, idioma, origen técnico y token. No adjunta imágenes, cookies de X ni el autor y enlace como campos separados. Lo que aparezca en el texto sí se envía. La IP se usa para limitar solicitudes.</p>
+  <p>FakeLens envía la afirmación a <a href="https://www.tavily.com/privacy">Tavily</a> para buscar fuentes y a <a href="https://groq.com/privacy-policy">Groq</a> junto a fragmentos para generar la evaluación. Estos servicios pueden procesar información fuera de tu país y aplican sus propias condiciones de conservación. No se garantiza su borrado al borrar el historial local.</p>
+  <h2>Retención y control</h2><p>El servidor mantiene operaciones en memoria hasta cinco minutos tras finalizar. La caché por evaluador caduca a los cinco minutos y se depura en consultas posteriores. No hay historial remoto permanente de textos. Se conservan en disco alias, hash del acceso, vencimiento, revocación y contadores diarios. Los contadores anteriores se depuran al admitir una nueva operación otro día. Los registros de acceso se administran durante la evaluación; solicita su revisión o revocación por el canal privado de entrega del token.</p>
+  <p>El token permanece en la sesión de Chrome. El historial local persiste entre sesiones hasta que lo borres o pierdas el perfil. Borrar una entrada no elimina la sesión activa. Para quitar historial, borrador, preferencias y acceso, abre Configuración → Borrar todos los datos locales. No se cancelan solicitudes ya transmitidas. Usa un perfil independiente si compartes el equipo.</p>
+</main>
+</body></html>

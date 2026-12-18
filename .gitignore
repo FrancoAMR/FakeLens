@@ -42,3 +42,9 @@ Thumbs.db
 !.vscode/tasks.json
 !.vscode/launch.json
 
+
+.audit-tools/
+release/
+web/downloads/
+extension/build/
+*.sqlite3*

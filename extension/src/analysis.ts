@@ -1,4 +1,4 @@
-export const API = "http://127.0.0.1:8000";
+export { API } from "./config.js";
 export const labels = {
   supported: "Probablemente respaldada",
   refuted_misleading: "Potencialmente falsa o engañosa",
@@ -19,6 +19,7 @@ export interface AnalysisResponse {
 export interface Capture {
   kind: "selection" | "post";
   text: string;
+  truncated?: boolean;
   platform?: "X";
   author?: string;
   url?: string;

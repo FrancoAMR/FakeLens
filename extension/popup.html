@@ -15,6 +15,22 @@
     <button type="button" id="settings-tab">Configuración</button>
   </nav>
   <main>
+    <button type="button" id="access-needed" class="secondary" hidden>Configurar acceso de evaluación</button>
+    <dialog id="confirm-send">
+      <form method="dialog">
+        <h2>Confirma el texto</h2>
+        <p id="review-text" dir="auto"></p>
+        <p>Al confirmar, envías este texto a FakeLens, Tavily y Groq. No incluyas datos sensibles. El historial se guarda en este navegador.</p>
+        <div class="dialog-actions"><button class="secondary" value="cancel">Cancelar</button><button id="confirm-analysis" class="primary" value="send">Enviar y analizar</button></div>
+      </form>
+    </dialog>
+    <dialog id="purge-dialog">
+      <form method="dialog">
+        <h2>¿Borrar todos los datos locales?</h2>
+        <p>Se eliminarán historial, sesión, tema y token. Esto no cancela consultas ya enviadas ni borra datos de proveedores.</p>
+        <div class="dialog-actions"><button class="secondary" value="cancel">Cancelar</button><button class="danger" value="purge">Borrar todo</button></div>
+      </form>
+    </dialog>
     <div id="storage-error" class="error" role="alert" hidden><span id="storage-message"></span> <button id="reload-state" class="text-button" type="button">Volver a cargar</button></div>
     <section id="analysis-view">
       <form id="analysis-form" novalidate hidden>
@@ -23,7 +39,7 @@
         <p id="capture-source" class="muted" hidden></p>
         <div class="form-meta expanded-only"><span id="counter">0 / 2000</span><button class="text-button" type="button" id="clear">Limpiar</button></div>
         <div class="form-actions"><button id="analyze" class="primary" type="submit">Analizar</button><button id="capture" class="secondary" type="button">Capturar publicación</button></div>
-        <p class="notice">Sistema experimental. Verifica con fuentes independientes.</p>
+        <p class="notice">Solo texto · Se enviará a FakeLens, Tavily y Groq tras tu confirmación. Verifica las fuentes.</p>
       </form>
       <div id="loading" class="loading" role="status" hidden><span class="spinner"></span><span>Analizando contenido…</span><small id="elapsed"></small></div>
       <div id="error" class="error" role="alert" hidden></div>
@@ -56,6 +72,14 @@
         </form>
       </dialog>
     </section>
-    <section id="settings-view" hidden><h1>Configuración</h1><p class="muted">Personaliza la apariencia de FakeLens.</p><div class="detail-card"><label for="theme">Tema</label><select id="theme"><option value="dark">Oscuro</option><option value="light">Claro</option><option value="system">Sistema</option></select></div><div class="detail-card"><h2>Conexión</h2><p id="settings-connection"></p><button id="recheck" type="button" class="secondary">Comprobar conexión</button></div><div class="detail-card"><h2>Acerca de FakeLens</h2><p>Proyecto de investigación sobre detección de desinformación. Los resultados requieren verificación independiente.</p><p id="settings-version" class="muted"></p></div></section>
+    <section id="settings-view" hidden><h1>Configuración</h1>
+      <div id="access-card" class="detail-card" hidden>
+        <label for="access-token">Token de evaluación</label>
+        <input id="access-token" type="password" autocomplete="off" spellcheck="false" maxlength="64" placeholder="Acceso individual">
+        <p id="access-status" role="status"></p>
+        <button id="save-access" class="primary" type="button">Guardar en esta sesión</button>
+        <button id="forget-access" class="secondary" type="button">Olvidar token</button>
+      </div>
+      <button class="danger" id="purge" type="button">Borrar todos los datos locales</button><p class="muted">Personaliza la apariencia de FakeLens.</p><div class="detail-card"><label for="theme">Tema</label><select id="theme"><option value="dark">Oscuro</option><option value="light">Claro</option><option value="system">Sistema</option></select></div><div class="detail-card"><h2>Conexión</h2><p id="settings-connection"></p><button id="recheck" type="button" class="secondary">Comprobar conexión</button></div><div class="detail-card"><h2>Acerca de FakeLens</h2><p>Proyecto de investigación sobre detección de desinformación. Los resultados requieren verificación independiente.</p><p id="settings-version" class="muted"></p></div></section>
   </main><div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 </body></html>

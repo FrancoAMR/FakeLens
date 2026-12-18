@@ -2,9 +2,17 @@
 
 Prototipo de tesis para apoyar la verificación humana de afirmaciones en español. FakeLens no certifica la verdad, no infiere la intención de quien publica y no modera contenido.
 
+## Evaluación remota v0.2.0
+
+Para producción consulta el [manual operativo](deploy/RUNBOOK.md). El modo remoto exige Groq y Tavily,
+no carga modelos locales y protege las operaciones con accesos individuales. No uses el perfil de
+desarrollo en Internet. Desde la raíz: `npm --prefix extension ci`, `npm --prefix extension run build:prod`
+y `python scripts/package.py`. Las pruebas de Chrome se realizan sin consumir créditos.
+El alcance sigue siendo exclusivamente textual.
+
 ## Alcance actual
 
-El primer corte implementa una extensión Chrome Manifest V3 con entrada manual de texto y una API local en FastAPI. El servicio carga, si existe, una línea base TF-IDF + regresión logística entrenada con datos autorizados. No se incluye un corpus ni un modelo preentrenado: sin un artefacto entrenado, el servicio informa claramente que el análisis no está disponible en vez de inventar una conclusión.
+El primer corte implementa una extensión Chrome Manifest V3 con entrada manual de texto y una API local en FastAPI. El servicio carga, si existe, una línea base TF-IDF + regresión logística entrenada con datos autorizados. El árbol de investigación contiene corpus y artefactos que se excluyen del despliegue. En el modo local, sin un artefacto entrenado ni credenciales remotas, el servicio informa claramente que el análisis no está disponible en vez de inventar una conclusión.
 
 La extensión permite capturar texto seleccionado o la primera publicación visible en X mediante la pestaña activa. Groq puede proporcionar una explicación textual; el clasificador local no la proporciona. Con Tavily y Groq se devuelven las URL de las fuentes recuperadas. El análisis de imágenes o video aún no está implementado.
 
@@ -66,7 +74,7 @@ También se puede entrenar una línea base con los archivos ISOT `True.csv` y `F
 
 ```powershell
 cd backend
-..\.venv\Scripts\python.exe -m app.train_isot `
+.\.venv\Scripts\python.exe -m app.train_isot `
   --true data\isot\True.csv `
   --fake data\isot\Fake.csv `
   --model-output artifacts\isot-text-baseline.joblib `

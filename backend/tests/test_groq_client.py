@@ -2,6 +2,7 @@
 import logging
 
 import httpx
+from app import provider
 import pytest
 
 from app.groq_client import GroqAnalyzer, RateLimitError, SourceRecoveryError, retry_seconds
@@ -23,7 +24,7 @@ def test_end_to_end_contract_budget_dedup_and_cache(monkeypatch, caplog):
         if "tavily" in url:
             return mock_response({"results": [{"url": "https://example.org/a", "title": "Fuente", "content": "á" * 10000}, {"url": "https://example.org/a#fragment", "title": "Duplicada", "content": "texto"}], "usage": {"credits": 1}})
         return mock_response({"choices": [{"message": {"content": '{"label":"supported","veracity_percent":80,"explanation":"Respaldada."}'}}], "usage": {"prompt_tokens":100,"completion_tokens":30,"total_tokens":130}})
-    monkeypatch.setattr(httpx, "post", post)
+    monkeypatch.setattr(provider, "post", post)
     analyzer = GroqAnalyzer("secret", MODEL, TavilySearch("tvly-secret"))
     with caplog.at_level(logging.INFO):
         label, score, _, urls = analyzer.analyze("Afirmación")
@@ -42,15 +43,15 @@ def test_end_to_end_contract_budget_dedup_and_cache(monkeypatch, caplog):
 
 
 def test_no_sources_stops_before_groq(monkeypatch):
-    monkeypatch.setattr(httpx, "post", lambda *a, **k: mock_response({"results": []}))
+    monkeypatch.setattr(provider, "post", lambda *a, **k: mock_response({"results": []}))
     with pytest.raises(SourceRecoveryError):
         GroqAnalyzer("key", MODEL, TavilySearch("key")).analyze("texto")
 
 
 def test_search_error_and_invalid_urls(monkeypatch):
-    monkeypatch.setattr(httpx, "post", lambda *a, **k: mock_response({"results": [{"url":"javascript:bad", "title":"x", "content":"x"}]}))
+    monkeypatch.setattr(provider, "post", lambda *a, **k: mock_response({"results": [{"url":"javascript:bad", "title":"x", "content":"x"}]}))
     assert TavilySearch("key").search("texto") == []
-    monkeypatch.setattr(httpx, "post", lambda *a, **k: mock_response({"detail":"secret"}, 401))
+    monkeypatch.setattr(provider, "post", lambda *a, **k: mock_response({"detail":"secret"}, 401))
     with pytest.raises(SearchError):
         TavilySearch("key").search("texto")
 
@@ -63,7 +64,7 @@ def test_rate_limit_from_groq_not_retried(monkeypatch):
     def post(*a, **k):
         calls.append(1)
         return mock_response({}, 429, {"Retry-After":"120"})
-    monkeypatch.setattr(httpx, "post", post)
+    monkeypatch.setattr(provider, "post", post)
     analyzer = GroqAnalyzer("key", MODEL, Search())
     with pytest.raises(RateLimitError): analyzer.analyze("a")
     with pytest.raises(RateLimitError): analyzer.analyze("b")
@@ -74,7 +75,7 @@ def test_rate_limit_from_groq_not_retried(monkeypatch):
 def test_insufficient_has_no_score(monkeypatch):
     class Search:
         def search(self, claim): return [{"url":"https://example.org", "title":"x", "content":"x"}]
-    monkeypatch.setattr(httpx, "post", lambda *a, **k: mock_response({"choices":[{"message":{"content":'{"label":"insufficient","veracity_percent":50,"explanation":"Falta información."}'}}]}))
+    monkeypatch.setattr(provider, "post", lambda *a, **k: mock_response({"choices":[{"message":{"content":'{"label":"insufficient","veracity_percent":50,"explanation":"Falta información."}'}}]}))
     label, score, _, _ = GroqAnalyzer("key", MODEL, Search()).analyze("a")
     assert label == AnalysisLabel.INSUFFICIENT and score is None
 
@@ -91,7 +92,7 @@ def test_cache_expires_and_new_search_occurs(monkeypatch):
     def post(*args, **kwargs):
         counts["model"] += 1
         return mock_response({"choices": [{"message": {"content": '{"label":"supported","veracity_percent":80,"explanation":"Evidencia."}'}}]})
-    monkeypatch.setattr(httpx, "post", post)
+    monkeypatch.setattr(provider, "post", post)
     analyzer = GroqAnalyzer("key", MODEL, Search())
     analyzer.analyze("texto")
     analyzer.analyze("texto")

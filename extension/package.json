@@ -2,11 +2,14 @@
   "name": "fakelens-extension",
   "private": true,
   "type": "module",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "scripts": {
     "build": "tsc -p tsconfig.json",
+    "build:prod": "tsc -p tsconfig.json --outDir build/production/dist && node scripts/profile.mjs",
+    "package:prod": "npm run build:prod && python ../scripts/package.py --extension",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "npm run build && node --test tests/*.test.js",
+    "test:production": "npm run package:prod && node --test tests/production.e2e.js",
     "test:e2e": "npm run build && node --test tests/browser.e2e.js"
   },
   "devDependencies": {
