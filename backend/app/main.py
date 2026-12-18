@@ -7,6 +7,7 @@ from fastapi import FastAPI, HTTPException
 import httpx
 
 from app.baseline import Predictor, load_baseline
+from app.operations import operation_router
 from app.groq_client import GroqAnalyzer, SourceRecoveryError, SearchConfigurationError, RateLimitError
 from app.schemas import AnalyzeRequest, AnalyzeResponse
 
@@ -79,3 +80,6 @@ def analyze(request: AnalyzeRequest) -> AnalyzeResponse:
         evidence=evidence,
         limitations=limitations,
     )
+
+
+app.include_router(operation_router(analyze))

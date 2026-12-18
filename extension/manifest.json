@@ -2,6 +2,10 @@
   "manifest_version": 3,
   "name": "FakeLens",
   "version": "0.1.0",
+  "background": {
+    "service_worker": "dist/background.js",
+    "type": "module"
+  },
   "description": "Prototipo de apoyo a la verificación humana de afirmaciones.",
   "action": {
     "default_title": "Analizar afirmación",
@@ -15,7 +19,8 @@
   },
   "permissions": [
     "activeTab",
-    "scripting"
+    "scripting",
+    "alarms"
   ],
   "host_permissions": [
     "http://127.0.0.1:8000/*",

@@ -265,7 +265,7 @@ class GroqAnalyzer:
             "response_format": {"type": "json_schema", "json_schema": {"name": "analisis", "strict": True, "schema": schema}},
             "temperature": 0.1,
             "reasoning_effort": "low",
-            "max_completion_tokens": 1024,
+            "max_completion_tokens": 2048,
         }, timeout=30.0)
         result = json.loads(classification["content"])
         label = AnalysisLabel(result["label"])

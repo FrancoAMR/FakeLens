@@ -1,11 +1,18 @@
 {
   "name": "fakelens-extension",
   "private": true,
+  "type": "module",
   "version": "0.1.0",
   "scripts": {
-    "build": "tsc -p tsconfig.json"
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "npm run build && node --test tests/*.test.js",
+    "test:e2e": "npm run build && node --test tests/browser.e2e.js"
   },
   "devDependencies": {
+    "@types/chrome": "^0.3.10",
+    "fake-indexeddb": "^6.2.9",
+    "playwright": "^1.66.0",
     "typescript": "^5.8.3"
   }
 }

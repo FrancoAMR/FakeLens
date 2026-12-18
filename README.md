@@ -6,12 +6,12 @@ Prototipo de tesis para apoyar la verificación humana de afirmaciones en españ
 
 El primer corte implementa una extensión Chrome Manifest V3 con entrada manual de texto y una API local en FastAPI. El servicio carga, si existe, una línea base TF-IDF + regresión logística entrenada con datos autorizados. No se incluye un corpus ni un modelo preentrenado: sin un artefacto entrenado, el servicio informa claramente que el análisis no está disponible en vez de inventar una conclusión.
 
-La extensión permite capturar texto seleccionado o la primera publicación visible en X mediante la pestaña activa. Groq puede proporcionar una explicación textual; el clasificador local no la proporciona. La recuperación de evidencias y el análisis de imágenes o video aún no están implementados.
+La extensión permite capturar texto seleccionado o la primera publicación visible en X mediante la pestaña activa. Groq puede proporcionar una explicación textual; el clasificador local no la proporciona. Con Tavily y Groq se devuelven las URL de las fuentes recuperadas. El análisis de imágenes o video aún no está implementado.
 
 ## Requisitos
 
 - Python 3.11 o superior.
-- Node.js y npm.
+- Node.js 22 o superior y npm para compilar y ejecutar las pruebas de extensión.
 - Google Chrome para cargar la extensión desempaquetada.
 
 ## Ejecutar la API
@@ -85,34 +85,40 @@ npm run build
 
 En Chrome abre `chrome://extensions`, activa el modo de desarrollador, elige **Cargar descomprimida** y selecciona `extension`. Abre la extensión, pega manualmente una afirmación y solicita el análisis. La extensión consulta la API local en `http://127.0.0.1:8000` y usa `activeTab` y `scripting` para capturar texto únicamente cuando se solicita.
 
-## Interfaz
+## Interfaz y persistencia
 
-El popup se abre en modo compacto. **Ampliar análisis** o el botón de la cabecera muestra la vista detallada; contraer conserva el texto y el resultado durante la sesión sin repetir la consulta. La vista detallada incluye la explicación disponible, evidencias recibidas, limitaciones y datos técnicos. El estado de conexión procede de `/healthz`.
+FakeLens abre en modo compacto. Pega una afirmación de hasta 2000 caracteres o pulsa **Capturar publicación** para tomar una selección o la primera publicación visible de X. Cuando están disponibles, se conservan el autor y el enlace público sin parámetros de seguimiento. Se analiza únicamente el texto; los metadatos de la captura permanecen en el navegador.
 
-En Configuración se puede elegir tema oscuro, claro o del sistema; solo se guarda esa preferencia localmente. El modo vuelve a compacto al abrir el popup. La puntuación de Groq es una estimación orientativa, mientras que la del clasificador local corresponde a la clase predicha; ninguna equivale a una verificación factual.
+- **Análisis:** al cerrar y abrir el popup se recupera el borrador, el análisis en curso con su tiempo original, el resultado o el error con **Reintentar**. **Ampliar análisis** y el botón de la cabecera muestran los detalles sin volver a analizar. El resumen compacto utiliza la explicación de la API. **Nuevo análisis** vuelve al formulario sin borrar el historial.
+- **Historial:** muestra primero los análisis completados más recientes, incluidos los de información insuficiente o sin puntuación. Permite buscar, filtrar por clasificación y abrir la instantánea original sin consultar a los proveedores. **Volver al historial** regresa al listado; **Análisis** vuelve al estado actual. La eliminación individual o total requiere confirmación y solo borra las entradas del historial. Si también quieres descartar el resultado actual, pulsa **Nuevo análisis**.
+- **Configuración:** se conserva la preferencia de tema oscuro, claro o del sistema en localStorage. El indicador de conexión usa `/healthz`.
 
-Tras recompilar, en `chrome://extensions` pulsa **Actualizar** en FakeLens y vuelve a abrir el popup.
+La sesión y el historial se guardan en IndexedDB (`fakelens`, versión 1), sin sincronización en la nube ni eliminación automática por cantidad. El límite real depende del espacio del navegador. Si falla la escritura, se avisa al usuario; la sesión y su instantánea se confirman en una sola transacción. Evita introducir información sensible en un perfil compartido. El historial solo puede incluir resultados guardados desde esta versión.
 
+### Continuidad en Manifest V3
 
-## Interfaz compacta y ampliada
+El service worker registra la operación antes de enviarla y avisa a las vistas abiertas por BroadcastChannel. El nuevo permiso `alarms` permite volver a consultar una operación pendiente si Chrome suspende el worker con el popup cerrado. No se mantiene vivo artificialmente. Al abrir el popup o iniciar el navegador también se comprueba el estado.
 
-FakeLens abre siempre en modo compacto. Pega una afirmación de hasta 2000 caracteres o usa **Capturar publicación** en la pestaña activa y pulsa **Analizar**. El botón de ampliación abre los detalles dentro del mismo popup; contraer o ampliar conserva el texto y el resultado sin volver a consultar la API. Un nuevo análisis vuelve al formulario.
+La API local conserva `POST /v1/analyze` y añade `PUT /v1/operations/{uuid}` para iniciar una sola vez y `GET /v1/operations/{uuid}` para recuperar el resultado sin repetir la inferencia. Cada lectura espera hasta 12 segundos y devuelve 202 si sigue pendiente. Tras dos minutos, si una lectura sigue indicando que no hay resultado, se ofrece reintentar manualmente. La API usa **un proceso de Uvicorn** y retiene cada operación en memoria hasta cinco minutos después de finalizar; no es un historial remoto. Si se reinicia la API o caduca la operación antes de recuperarla, se informa de la interrupción en vez de reenviar la afirmación.
 
-La vista ampliada muestra la explicación disponible, las evidencias recibidas, las limitaciones y los datos técnicos; permite copiar el resultado o el identificador. El indicador de conexión consulta `/healthz`. En **Configuración** puedes elegir el tema oscuro, claro o del sistema y volver a comprobar la conexión. El historial guarda localmente en el navegador hasta 50 análisis, incluidas las afirmaciones, resultados, fuentes y fecha. Al abrir el popup se restaura el análisis más reciente. En la pestaña Historial puedes consultar resultados anteriores o borrar todos los análisis guardados. El historial no se sincroniza entre dispositivos; evita guardar contenido sensible en un navegador compartido.
+Después de actualizar, reinicia el backend, recompila la extensión y pulsa **Actualizar** en `chrome://extensions`.
 
-La puntuación de Groq es una estimación orientativa del modelo. La línea base TF-IDF devuelve la puntuación de la clase predicha, no un porcentaje de veracidad, y no realiza búsqueda web. La interfaz indica la calibración proporcionada por la API y no presenta el resultado como una verificación factual. Las evidencias solo se muestran si el backend las devuelve.
 ## Pruebas
 
-Desde la raíz:
+Desde la raíz, con el entorno virtual del backend activado:
 
 ```powershell
 cd backend
 python -m pytest
 cd ..\extension
-npm run build
+npm run typecheck
+npm test
+npm run test:e2e
 ```
+
+`npm test` compila y ejecuta las pruebas con Node e IndexedDB simulado. Para `test:e2e`, usa Chrome actualizado y deja libre el puerto local 8000: Playwright carga la extensión en un perfil temporal y usa un servidor simulado, sin enviar datos a proveedores. La prueba cubre el popup de la barra de herramientas, la interrupción del worker, dos vistas simultáneas y el historial.
 
 Las pruebas de API usan un predictor simulado y no afirman medir desempeño real. Antes de usar datos o modelos para resultados de tesis, documenta sus licencias, procedencia, particiones y restricciones de uso.
 
 
-Groq aplica límites de uso: si devuelve HTTP 429, FakeLens muestra el tiempo de espera de `Retry-After` cuando está disponible y no reintenta automáticamente. Los resultados exitosos se conservan solo en memoria durante cinco minutos (hasta 128 entradas) para evitar consultas duplicadas; la caché se pierde al reiniciar el backend y puede retrasar la aparición de nuevas fuentes durante ese intervalo. El registro del backend incluye el consumo de tokens informado por Groq para cada petición y el total por análisis; configura el nivel de registro INFO para verlo.
+Groq aplica límites de uso: si devuelve HTTP 429, FakeLens muestra el tiempo de espera de `Retry-After` cuando está disponible y no reintenta automáticamente. La caché de Groq conserva los resultados exitosos en memoria durante cinco minutos (hasta 128 entradas) para evitar consultas duplicadas; la caché se pierde al reiniciar el backend y puede retrasar la aparición de nuevas fuentes durante ese intervalo. El registro del backend incluye el consumo de tokens informado por Groq para cada petición y el total por análisis; configura el nivel de registro INFO para verlo.
